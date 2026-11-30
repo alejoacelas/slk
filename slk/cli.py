@@ -36,6 +36,9 @@ def main(argv=None):
         result = args.func(client, args)
         if result is not None:
             out(result, args)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130
     except SlackError as e:
         print(json.dumps({"ok": False, "method": e.method, **e.payload}), file=sys.stderr)
         return 1
