@@ -9,9 +9,9 @@ workspace content: keep it out of the repository); SLK_HUDDLE_HEADFUL=1 shows th
 """
 import base64, json, os, re, shutil, signal, socket, sys, tempfile, threading, time, traceback
 from pathlib import Path
-from .. import auth
+from .. import webclient
 from . import files
-from .cdp import Chrome, CDPError
+from .cdp import CDPError
 
 ROOT = Path(os.environ.get("SLK_HUDDLE_DIR", Path.home() / ".cache/slk/huddle"))
 INJECT = (Path(__file__).parent / "inject.js").read_text()
@@ -39,17 +39,10 @@ class Daemon:
 
     # ---------- browser ----------
     def start(self):
-        s = auth.load()
-        profile = self.dir / "profile"
-        shutil.rmtree(profile, ignore_errors=True)
-        self.chrome = Chrome(str(profile), headless=not os.environ.get("SLK_HUDDLE_HEADFUL"), log_path=str(self.dir / "chrome.log"), args=[
+        self.chrome = webclient.start(self.dir / "profile", headless=not os.environ.get("SLK_HUDDLE_HEADFUL"),
+                                      log_path=str(self.dir / "chrome.log"), args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--mute-audio",
-            "--autoplay-policy=no-user-gesture-required", "--use-mock-keychain", "--window-size=1440,900",
-            *([f"--user-agent={s['user_agent']}"] if s.get("user_agent") else []),
-        ])
-        self.chrome.send("Storage.setCookies", {"cookies": [{
-            "name": "d", "value": s["d"], "domain": ".slack.com", "path": "/", "secure": True, "httpOnly": True,
-            "sameSite": "Lax", "expires": time.time() + 86400 * 30}]})
+            "--autoplay-policy=no-user-gesture-required"])
         self.page = p = self.chrome.new_page()
         p.send("Runtime.addBinding", {"name": "__slkChunk"})
         p.send("Runtime.addBinding", {"name": "__slkEvent"})
@@ -100,16 +93,7 @@ class Daemon:
         return self.page.eval(expr, timeout)
 
     def wait(self, expr, timeout=40, every=0.5):
-        end = time.time() + timeout
-        while time.time() < end:
-            try:
-                v = self.js(expr, 15)
-                if v:
-                    return v
-            except CDPError:
-                pass
-            time.sleep(every)
-        return None
+        return webclient.wait(self.page, expr, timeout, every)
 
     def push_file(self, path: str) -> str:
         self.seq += 1
@@ -133,12 +117,10 @@ class Daemon:
     def cmd_join(self, a):
         """Open the conversation in the web client, press its huddle button, then the join button of the preview."""
         channel = a["channel"]
-        url = f"https://app.slack.com/client/{self.team_id}/{channel}"
         if (self.ui() or {}).get("in_huddle"):
             raise RuntimeError(f"already in a huddle in {self.channel}; leave it first")
-        self.page.navigate(url)
         header = "[data-qa=huddle_channel_header_button__start_button]"
-        if not self.wait(f"window.__slk && location.href.includes({json.dumps(channel)}) && !!window.__slk.q({json.dumps(header)})", 90):
+        if not webclient.open_in_client(self.page, self.team_id, channel, f"window.__slk && !!window.__slk.q({json.dumps(header)})", 90):
             raise RuntimeError("the Slack client did not load a huddle button for this conversation (not signed in, or huddles unavailable here)")
         time.sleep(1)
         self.click(header)

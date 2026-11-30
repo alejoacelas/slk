@@ -1,5 +1,5 @@
 """Minimal Chrome DevTools client over --remote-debugging-pipe (no open port, stdlib only)."""
-import fcntl, json, os, queue, shutil, subprocess, threading
+import fcntl, json, os, queue, shutil, subprocess, sys, threading
 
 CHROME_PATHS = [
     os.environ.get("SLK_CHROME", ""),
@@ -26,13 +26,11 @@ class Chrome:
     def __init__(self, user_data_dir: str, args: list[str] = (), headless: bool = True, log_path: str | None = None):
         to_r, to_w = os.pipe()      # we write, Chrome reads on fd 3
         from_r, from_w = os.pipe()  # Chrome writes on fd 4, we read
-        # Move the child's ends out of the way of fds 3 and 4 before dup2 in the child.
+        # Chrome reads on fd 3 and writes on fd 4. A small Python launcher moves the pipe ends there and execs
+        # Chrome, because in this process fds 3 and 4 may be macOS guarded descriptors (network policy, after an
+        # HTTPS call) that pass_fds cannot take and dup2 must not touch.
         c_in, c_out = fcntl.fcntl(to_r, fcntl.F_DUPFD, 20), fcntl.fcntl(from_w, fcntl.F_DUPFD, 20)
         os.close(to_r), os.close(from_w)
-
-        def child():
-            os.dup2(c_in, 3)
-            os.dup2(c_out, 4)
 
         cmd = [find_chrome(), "--remote-debugging-pipe", f"--user-data-dir={user_data_dir}",
                "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-search-engine-choice-screen",
@@ -40,8 +38,10 @@ class Chrome:
                "--disable-backgrounding-occluded-windows", "--disable-features=CalculateNativeWinOcclusion",
                *(["--headless=new"] if headless else []), *args, "about:blank"]
         log = open(log_path, "ab") if log_path else subprocess.DEVNULL
-        self.proc = subprocess.Popen(cmd, preexec_fn=child, pass_fds=(3, 4, c_in, c_out), stdin=subprocess.DEVNULL,
-                                     stdout=log, stderr=log, start_new_session=True)
+        launch = "import os,sys; a,b=map(int,sys.argv[1:3]); os.dup2(a,3); os.dup2(b,4); os.close(a); os.close(b); os.execv(sys.argv[3], sys.argv[3:])"
+        self.proc = subprocess.Popen([sys.executable, "-I", "-S", "-c", launch, str(c_in), str(c_out), *cmd],
+                                     pass_fds=(c_in, c_out), stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                     start_new_session=True)
         os.close(c_in), os.close(c_out)
         self._w, self._r = os.fdopen(to_w, "wb", buffering=0), os.fdopen(from_r, "rb", buffering=0)
         self._id, self._lock = 0, threading.Lock()

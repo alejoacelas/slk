@@ -1,11 +1,11 @@
-"""Canvases: list, create (standalone or as a channel tab), read as markdown, share, access, tab, delete.
+"""Canvases: list, create (standalone or as a channel tab), read as markdown, edit, share, access, tab, delete.
 
 The public canvases.* methods refuse the browser token (not_allowed_token_type). The web client creates canvases
 with files.createCanvas (which takes the content as `markdown`), adds channel tabs with conversations.addTab,
 shares with files.share / files.unshare, opens a canvas to the workspace with
 files.enableCrossWorkspaceLinkSharing, and deletes with files.delete. Editing an existing canvas goes through
 Quip's binary sync protocol (/canvas/-/edit-document with Automerge changes), which slk does not speak, so
-there is no edit command."""
+`canvas edit` drives the canvas editor of the real web client in a headless Chrome (slk/canvas_editor.py)."""
 import argparse, html, re, sys
 from html.parser import HTMLParser
 from ..resolve import Resolver
@@ -19,9 +19,8 @@ def _p(sub, name, help, example):
 
 
 def register(sub):
-    g = sub.add_parser("canvas", help="canvases: list, create, read (markdown), share, unshare, access, tab, delete",
-                       description="Canvases. Editing an existing canvas is not supported (the web client edits "
-                                   "through Quip's binary sync protocol); create a new one instead.")
+    g = sub.add_parser("canvas", help="canvases: list, create, read (markdown), edit, share, unshare, access, tab, delete",
+                       description="Canvases.")
     s = g.add_subparsers(dest="action", metavar="ACTION", required=True)
 
     p = _p(s, "list", "canvases you can see, newest first", "slk canvas list\n  slk canvas list --channel '#proj' -n 50")
@@ -46,6 +45,25 @@ def register(sub):
     p.add_argument("canvas", help="file id or canvas URL")
     p.add_argument("--html", action="store_true", help="print the raw HTML Slack renders")
     p.set_defaults(func=_read)
+
+    p = _p(s, "edit", "edit a canvas: append, replace a section, find and replace, or replace everything",
+           "slk canvas edit F0123ABCD --append '## Update\\n- shipped it'\n"
+           "  slk canvas edit F0123ABCD --replace-section 'Goals' --with '- ship it\\n- [ ] test it'\n"
+           "  slk canvas edit F0123ABCD --find 'Q3' --replace 'Q4'\n"
+           "  slk canvas edit F0123ABCD --set - < plan.md        # '-' reads the markdown from stdin")
+    p.add_argument("canvas", help="file id or canvas URL")
+    op = p.add_mutually_exclusive_group(required=True)
+    op.add_argument("--append", metavar="MARKDOWN", help="add markdown at the end")
+    op.add_argument("--replace-section", metavar="HEADING",
+                    help="replace what is under this heading (up to the next heading of the same or higher level); "
+                         "the heading stays")
+    op.add_argument("--find", metavar="TEXT", help="replace every occurrence of TEXT (within one paragraph, list "
+                                                    "item or cell; the replacement is plain text)")
+    op.add_argument("--set", metavar="MARKDOWN", help="replace everything below the title")
+    p.add_argument("--with", dest="with_", metavar="MARKDOWN", help="new content for --replace-section ('' empties it)")
+    p.add_argument("--replace", metavar="TEXT", help="replacement for --find ('' deletes)")
+    p.add_argument("--quiet", "-q", action="store_true", help="print only a one-line result, not the new content")
+    p.set_defaults(func=_edit)
 
     p = _p(s, "share", "share a canvas in a channel or DM (posts it there; members get edit access)",
            "slk canvas share F0123ABCD '#proj'\n  slk canvas share F0123ABCD @alice")
@@ -145,6 +163,43 @@ def _read(c, args):
     if _json(args):
         return {"file": f, "html": body, "markdown": html_to_markdown(body)}
     return body if args.html else html_to_markdown(body)
+
+
+def _md_arg(v: str) -> str:
+    return sys.stdin.read() if v == "-" else v.replace("\\n", "\n")
+
+
+def _edit(c, args):
+    from .. import canvas_editor
+    fid = canvas_id(args.canvas)
+    read = lambda: html_to_markdown(canvas_html(c, fid)[1])
+    if args.append is not None:
+        op, a = "append", (_md_arg(args.append),)
+    elif args.set is not None:
+        op, a = "set", (_md_arg(args.set),)
+    elif args.replace_section is not None:
+        if args.with_ is None:
+            raise SystemExit("--replace-section needs --with MARKDOWN")
+        op, a = "replace_section", (args.replace_section, _md_arg(args.with_))
+    else:
+        if args.replace is None:
+            raise SystemExit("--find needs --replace TEXT")
+        if not args.find:
+            raise SystemExit("--find needs some text")
+        op, a = "find_replace", (args.find, args.replace)
+    before = read()
+    result, synced = canvas_editor.edit(c.team_id, fid, op, a, server_html=lambda: canvas_html(c, fid)[1])
+    if op == "find_replace" and result == 0:
+        raise SystemExit(f"{args.find!r} is not in the canvas; nothing changed")
+    after = read()
+    if not synced:
+        print("warning: after 90 s Slack still did not serve all of the editor's text; some of the change may be "
+              "missing; read the canvas again to check", file=sys.stderr)
+    note = f"replaced {result} occurrence{'s' * (result != 1)}" if op == "find_replace" else op.replace("_", " ") + " done"
+    if _json(args):
+        return {"file_id": fid, "operation": op, "replaced": result if op == "find_replace" else None,
+                "markdown_before": before, "markdown": after}
+    return f"{note}; {fid} now reads:\n\n{after}" if not args.quiet else f"{note} ({fid})"
 
 
 def _share(c, args):

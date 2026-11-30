@@ -142,9 +142,38 @@
    "sequence": "n",
    "data_binary": "protobuf with Automerge changes"
   },
-  "works_with_browser_token": null,
-  "notes": "How the web client edits canvases (captured). Not implemented: needs Quip protobufs and Automerge change encoding. Related routes: /canvas/-/call-handler/create-collab-document (handler=167), /canvas/-/fetch-latest, /canvas/-/load-data.",
-  "tested_by": "capture only"
+  "works_with_browser_token": true,
+  "notes": "How the web client edits canvases (captured). slk does not speak it directly: `canvas edit` drives the web client's canvas editor in a headless Chrome, which sends these. Related routes: /canvas/-/call-handler/create-collab-document (handler=167), /canvas/-/fetch-latest, /canvas/-/load-data.",
+  "tested_by": "canvas edit (through the web client)"
+ },
+ {
+  "method": "web client canvas editor (headless Chrome)",
+  "params": {
+   "url": "https://app.slack.com/client/T…/unified-files/doc/F…"
+  },
+  "works_with_browser_token": true,
+  "notes": "slk canvas edit: opens the canvas in the real client signed in with the d cookie, selects with the DOM selection, deletes with Backspace, inserts markdown as a text/plain paste (the editor converts headings, lists, checklists, tables, links, bold, code) and replaces found text with Input.insertText. Saves sync in batches over 5-15 s; slk waits until files.info url_private serves the editor's text. app.slack.com/docs/T…/F… opens the browser's last workspace instead, and a fresh profile's first load lands on the default channel, so slk loads the URL twice.",
+  "tested_by": "canvas edit --append, --replace-section, --find/--replace, --set (sandbox)"
+ },
+ {
+  "method": "files.edit",
+  "params": {
+   "file": "F…",
+   "markdown": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Returns ok and the file object for a canvas but does not change its content (markdown ignored).",
+  "tested_by": "probe"
+ },
+ {
+  "method": "agents.conversations.setCanvasContent",
+  "params": {
+   "canvas_id": "F…",
+   "markdown": "…"
+  },
+  "works_with_browser_token": false,
+  "notes": "not_allowed_token_type.",
+  "tested_by": "probe"
  },
  {
   "method": "files.docs.setNonOwnerEditability",
