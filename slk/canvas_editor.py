@@ -122,6 +122,8 @@ def paste_text(md: str) -> str:
     """The editor turns each pasted line into a block, so blank lines would become empty paragraphs.
     Drop them, except inside fenced code."""
     out, fence = [], False
+    # Canvas markdown writes a mention as ![](@U123) or ![](#C123); pasted, the editor only takes <@U123> and <#C123>.
+    md = re.sub(r"!\[\]\(([@#][A-Z0-9]+)\)", r"<\1>", md)
     for line in md.replace("\r\n", "\n").split("\n"):
         if line.lstrip().startswith("```"):
             fence = not fence
@@ -136,12 +138,24 @@ def signature(text: str) -> str:
 
 
 class _Text(HTMLParser):
+    """The text of Slack's canvas HTML without its inline controls (mentions, emoji): Slack serves a mention as
+    the person's id and the editor shows the name, so they are left out of both sides of the comparison."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.parts = []
+        self.parts, self.control = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "control":
+            self.control += 1
+
+    def handle_endtag(self, tag):
+        if tag == "control" and self.control:
+            self.control -= 1
 
     def handle_data(self, data):
-        self.parts.append(data)
+        if not self.control:
+            self.parts.append(data)
 
 
 def html_text(body: str) -> str:

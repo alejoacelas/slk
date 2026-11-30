@@ -2,7 +2,7 @@
 remind-me, forward."""
 import json, re, sys, time
 from ..resolve import Resolver
-from .read import parser, parse_permalink, local, chan_name
+from .read import parser, parse_permalink, local, chan_label
 
 
 # ---------- mrkdwn -> rich_text (what the composer sends; scheduled messages and drafts need blocks) ----------
@@ -345,14 +345,21 @@ def _mark(c, args):
         if not h:
             return "nothing to mark"
         ts = h[0]["ts"]
+    args_ts = ts
     if args.unread:
         s, us = ts.split(".")
         ts = f"{s}.{int(us) - 1:06d}" if int(us) else f"{int(s) - 1}.999999"
     if thread and thread != ts:
         out = c.call("subscriptions.thread.mark", channel=ch, thread_ts=thread, ts=ts, read=0 if args.unread else 1)
-        return out if getattr(args, "json", False) else f"marked thread {thread} read up to {ts}"
+        if getattr(args, "json", False):
+            return out
+        return f"marked thread {thread} unread from {args_ts} on" if args.unread else f"marked thread {thread} read up to {ts}"
     out = c.call("conversations.mark", channel=ch, ts=ts)
-    return out if getattr(args, "json", False) else f"marked #{chan_name(R, ch)} read up to {local(ts)} ({ts})"
+    if getattr(args, "json", False):
+        return out
+    if args.unread:
+        return f"marked {chan_label(R, ch)} unread from {local(args_ts)} ({args_ts}) on"
+    return f"marked {chan_label(R, ch)} read up to {local(ts)} ({ts})"
 
 
 def _remind_me(c, args):

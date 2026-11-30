@@ -230,8 +230,11 @@
       if (r.track.muted) r.track.addEventListener("unmute", start, { once: true }); else start();
     };
     S.remote.forEach(add);
+    // With audio, also record the sound on its own ("<id>.audio"): it is what is left when no camera or screen share sends frames.
+    let sound = null;
+    if (withAudio) { const a = live("audio")[0]; if (a) sound = recorder(id + ".audio", new MediaStream([a.track]), "audio/webm;codecs=opus"); }
     S.recs[id] = { kind: "video", onTrack: add, tracks: () => parts.filter((p) => p.rec).length,
-      stop: async () => { const out = []; for (const p of parts) { p.dead = true; if (p.rec) { await p.rec.stop(); out.push({ id: p.sub, track: p.track.id, ...p.track.getSettings() }); } } delete S.recs[id]; return { parts: out }; } };
+      stop: async () => { const out = []; for (const p of parts) { p.dead = true; if (p.rec) { await p.rec.stop(); out.push({ id: p.sub, track: p.track.id, ...p.track.getSettings() }); } } if (sound) await sound.stop(); delete S.recs[id]; return { parts: out }; } };
     return { tracks: parts.length, started: parts.filter((p) => p.rec).length };
   };
   S.stopRecording = async (id) => (S.recs[id] ? S.recs[id].stop() : null);

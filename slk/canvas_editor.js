@@ -23,9 +23,10 @@
   const endOf = el => { const c = contents(el).pop(); return [c, c.childNodes.length]; };
 
   // Text nodes of one content element with their offsets, so a match can span bold/italic/link markup.
-  function textMap(c) {
+  // With plain, mentions and other inline controls are left out: the editor shows a name where Slack serves an id.
+  function textMap(c, plain) {
     const nodes = [], w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT, {
-      acceptNode: n => n.parentElement.closest("editor-ui") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+      acceptNode: n => n.parentElement.closest(plain ? "editor-ui, control" : "editor-ui") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     let pos = 0, n;
     while ((n = w.nextNode())) { nodes.push([n, pos]); pos += n.data.length; }
     return { text: nodes.map(([n]) => n.data).join(""), at(i, end) {
@@ -70,7 +71,7 @@
     isObject: i => blocks()[i].classList.contains("a11y-navigable-object-section"),
     inList: () => { const n = getSelection().anchorNode; return !!(n && (n.nodeType === 1 ? n : n.parentElement).closest("li")); },
     // The text of every paragraph, heading, list item and cell, in order.
-    leafText: () => contents(doc()).map(c => textMap(c).text).join("\n"),
+    leafText: () => contents(doc()).map(c => textMap(c, true).text).join("\n"),
     count: find => matches(find).length,
     // Select the k-th occurrence of find; returns the text of its paragraph and where the match starts.
     selectMatch: (find, k) => {

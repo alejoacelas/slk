@@ -146,10 +146,14 @@ def _sync(c, args):
     return None
 
 
+def _label(name):
+    return name if name.startswith("@") else "#" + name
+
+
 def _report_line(r):
     if r.get("error"):
-        return f"#{r['name']}: failed: {r['error']}"
-    return (f"#{r['name']}: {r['new']} new, {r['updated']} updated, {r['deleted']} deleted, "
+        return f"{_label(r['name'])}: failed: {r['error']}"
+    return (f"{_label(r['name'])}: {r['new']} new, {r['updated']} updated, {r['deleted']} deleted, "
             f"{r['threads']} threads read ({r['seconds']}s)")
 
 
@@ -321,7 +325,7 @@ def _stats(c, args):
     lines = [f"{path}  ({path.stat().st_size / 1e6:.1f} MB, {len(rows)} channels, "
              f"{sum(r['messages'] or 0 for r in rows)} messages)"]
     for r in rows:
-        lines.append(f"#{r['name']}  {r['messages']} messages ({r['top_level'] or 0} top-level, {r['replies'] or 0} replies, "
+        lines.append(f"{_label(r['name'])}  {r['messages']} messages ({r['top_level'] or 0} top-level, {r['replies'] or 0} replies, "
                      f"{r['deleted'] or 0} deleted), {r['files']} files, {r['reactions']} reactions; "
                      f"{local(r['oldest'], '%Y-%m-%d')} → {local(r['newest'], '%Y-%m-%d')}; synced {local(r['synced_at'])}")
     return "\n".join(lines)

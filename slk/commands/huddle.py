@@ -52,7 +52,8 @@ def _names(client, ids) -> dict:
     for u in ids:
         try:
             p = client.call("users.info", user=u)["user"]
-            out[u] = p.get("real_name") or p.get("name") or u
+            # People from another workspace (Slack Connect) carry their name only in the profile.
+            out[u] = p.get("real_name") or (p.get("profile") or {}).get("real_name") or p.get("name") or u
         except SlackError:
             out[u] = u
     return out
@@ -186,7 +187,7 @@ def _notes(client, args):
         return {**out, "notes": None, "reason": "no AI notes were recorded for this huddle" if hud["has_ended"] else "the huddle has not ended yet"}
     canvas = client.call("files.info", file=fid)["file"]
     html = client.get(canvas["url_private_download"]).decode("utf-8", "replace")
-    out.update(canvas=fid, permalink=canvas.get("permalink"), notes=html if args.html else _canvas_text(html))
+    out.update(canvas=fid, permalink=canvas.get("permalink"), notes=html if args.html else _with_names(client, _canvas_text(html)))
     tid = canvas.get("huddle_transcript_file_id")
     if tid:
         out.update(transcript_file=tid, transcript=_transcript_lines(client, tid))
@@ -216,7 +217,23 @@ def _past(client, ref: str | None) -> dict:
 
 def _transcript_lines(client, file_id: str) -> list:
     t = client.call("files.info", file=file_id, include_transcription=True)["file"].get("huddle_transcription") or {}
-    return [{"at_seconds": round(l["start_time_ms"] / 1000), "user": l.get("user_id"), "text": l["contents"]} for l in t.get("lines", [])]
+    lines = t.get("lines", [])
+    names = _names(client, {l["user_id"] for l in lines if l.get("user_id")})
+    return [{"at_seconds": round(l["start_time_ms"] / 1000), "user": l.get("user_id"), "name": names.get(l.get("user_id")),
+             "text": l["contents"]} for l in lines]
+
+
+def _with_names(client, text: str) -> str:
+    """Slack writes people and channels into the notes as @U… and #C… ids; put their names there."""
+    names = _names(client, set(re.findall(r"@([UW][A-Z0-9]{8,})", text)))
+    text = re.sub(r"@([UW][A-Z0-9]{8,})", lambda m: "@" + names[m.group(1)], text)
+
+    def channel(m):
+        try:
+            return "#" + client.call("conversations.info", channel=m.group(1))["channel"]["name"]
+        except (SlackError, KeyError):
+            return m.group(0)
+    return re.sub(r"#([CG][A-Z0-9]{8,})", channel, text)
 
 
 def _canvas_text(html: str) -> str:

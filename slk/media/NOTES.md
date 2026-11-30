@@ -41,6 +41,8 @@ the account's language, so nothing reads them.
 | `huddles.update` | `huddle_id` plus `topic` or `background_id` | Tested. `name` is ignored. |
 | `huddles.recording.start` | `huddle_id`, `summarize=true`, `recording_type` (`ai_notes_and_transcription`, `ai_notes_only`, `transcription_only`), `locale` | Starts or resumes AI notes. Without `summarize` only the transcript flag is set. Tested. |
 | `huddles.recording.cancel` | `huddle_id`, `should_pause` | With `should_pause=true` pauses. Without it, deletes what was recorded and no notes are written. Tested both. |
+| `huddles.knock` | `channel_id` | Asks to join a huddle in a private conversation you are not in; the web client's "Request to join". Shows under `knocks` in the room (`pending`, then `accepted`). Tested. |
+| `huddles.knockResponse` | `huddle_id`, `user_id`, `response=accept` | Answers a knock; the person then sees "Huddle request approved" and can join. The value that refuses a knock was not tried. Tested. |
 | `huddles.readiness` | `regions` | Returns a prewarmed Chime meeting. Creates a room as a side effect. |
 | `huddles.listBackgrounds`, `huddles.getTrackUrls` | none | Backgrounds and hold music. Tested. |
 | `screenhero.rooms.info` | `room` | Room record with camera and screen share lists. Works for a huddle hosted by another workspace. Tested. |
@@ -53,8 +55,8 @@ Realtime events seen: `sh_room_join`, `sh_room_leave`, `sh_room_update`, `huddle
 thread. While in a huddle the client repeats `users.profile.set` with `huddle_state_expiration_ts` and sends
 telemetry to `screenhero.rooms.proxyMeetingEvents`, `proxyLogs` and `proxyAnalytics`.
 
-In the client bundle, not tested: `huddles.knock`, `huddles.knockResponse`, `huddles.cancelKnock`,
-`huddles.external.*` (guest links), `huddles.agents.*`, `huddles.addSlackbot`, `huddles.scheduled.new`,
+In the client bundle, not tested: `huddles.cancelKnock`, `huddles.external.*` (guest links; they answered
+`external_huddles_not_enabled` in the sandbox), `huddles.agents.*`, `huddles.addSlackbot`, `huddles.scheduled.new`,
 `huddles.recording.setLanguage`, `huddles.recording.auditLog`, `rooms.startTranscription`,
 `rooms.stopTranscription`, `rooms.request`, `calls.request`, `calls.reject`, `screenhero.rooms.invite`,
 `screenhero.rooms.refreshToken`, `screenhero.rooms.userEvent`, `screenhero.rooms.rename` (returns ok, no
@@ -83,6 +85,25 @@ One session alone in a private test channel:
   the full transcript.
 - `huddle record --with-self`, a still image as camera, mute, camera and share toggles, `--muted --camera`.
 
+One session and a person in the Slack web client (a second Chrome with a real camera and microphone), in a
+channel huddle:
+
+- The person joined a huddle slk started, and slk joined one already in progress. `huddle record` and
+  `huddle capture --audio` took the real microphone and camera; the person's client received `huddle say`
+  (measured on its incoming audio) and showed `huddle video` as slk's camera.
+- With the person's camera off the remote video track stays live but muted, so no video recorder ever starts.
+  `huddle capture --audio` then records the sound on its own and reports that no video arrived.
+- A shared browser tab arrived as its own 1898x1080 video track and was captured. Right after a share
+  starts the camera track is renegotiated, and a capture started in those seconds can miss the camera.
+- `huddle invite` showed the person a ringing invitation; `huddle topic` renamed their huddle window;
+  thread messages went both ways; AI notes showed them the consent dialog and the transcript named each
+  speaker.
+- Three participants: two slk sessions from different workspaces and the person, in a Slack Connect channel.
+  Each side listed all three, and a capture wrote one file per sender. A camera that is on but showing a
+  still picture sends no frames, so it gets no file.
+- Slack's room record did not list the person under `participants_camera_on` while their camera was on, so
+  `huddle info`'s `camera_on` cannot be trusted; `screenshare_on` was right.
+
 ## Limits
 
 - No media without the browser. A Python Chime client (protobuf signalling plus aiortc) was not attempted.
@@ -100,6 +121,5 @@ One session alone in a private test channel:
 - Everything rests on Slack's `data-qa` names; a client release can break joining or the toggles.
 - Needs Google Chrome (Chromium cannot play mp4) and, for format conversion, ffmpeg. `huddle say` uses
   macOS `say`, else `espeak-ng`.
-- Not tested: more than two participants, a channel huddle joined by a second member, answering an
-  incoming ring other than by `huddle join`, the "you are in this huddle on another device" prompt, hours-long
-  sessions, Linux.
+- Not tested: answering an incoming ring other than by `huddle join`, the "you are in this huddle on another
+  device" prompt, hours-long sessions, Linux.

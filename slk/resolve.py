@@ -62,6 +62,19 @@ class Resolver:
             self._save()
         return self.data["teams"][team_id]
 
+    def group_handle(self, gid: str) -> str | None:
+        """The handle of a user group (S… id), for <!subteam^S…> mentions that carry no label."""
+        groups = self.data.setdefault("groups", {})
+        if gid not in groups:
+            try:
+                for g in self.c.call("usergroups.list", include_disabled=True).get("usergroups", []):
+                    groups[g["id"]] = g.get("handle")
+            except Exception:
+                pass
+            groups.setdefault(gid, None)
+            self._save()
+        return groups[gid]
+
     def channel_id(self, ref: str) -> str:
         """Accept C…/D…/G… ids, #name, name, @user (opens the DM), or a permalink."""
         if "/archives/" in ref:

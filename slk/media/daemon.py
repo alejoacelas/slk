@@ -246,6 +246,9 @@ class Daemon:
             time.sleep(0.3)   # last chunks arrive as binding calls
             del self.recs[rid]
             parts = sorted(k for k in self.streams if k.split(".")[0] == rid)
+            sound = f"{rid}.audio"   # a video capture with --audio also records the sound on its own
+            has_sound = sound in parts
+            parts = [k for k in parts if k != sound]
             base, ext = os.path.splitext(rec["out"])
             written = []
             for n, sid in enumerate(parts):
@@ -257,17 +260,27 @@ class Daemon:
                     written.append({"path": dest, "seconds": files.duration(dest), "bytes": os.path.getsize(dest)})
                 except Exception as e:
                     if rec["kind"] == "video" and "received no packets" in str(e):
-                        # The recorder got a stream but no video frames: nobody had a camera or screen share on.
-                        item = {"error": "no video arrived: nobody else had their camera or screen share on"}
-                        try:   # keep the sound if the capture had any
-                            audio = base + ".m4a"
-                            files.ffmpeg("-y", "-loglevel", "error", "-i", f.name, "-vn", "-c:a", "aac", audio)
-                            item.update(audio_only={"path": audio, "seconds": files.duration(audio)})
-                        except Exception:
-                            pass
-                        written.append(item)
+                        # A stream with no video frames (a camera that is on but still); reported once below.
+                        for leftover in (f.name, dest):   # ffmpeg leaves an empty output file behind
+                            if os.path.exists(leftover) and (leftover == f.name or not os.path.getsize(leftover)):
+                                os.unlink(leftover)
                     else:
                         written.append({"path": f.name, "error": str(e)})
+            sound_file = self.streams.pop(sound) if has_sound else None
+            if sound_file:
+                sound_file.close()
+            if rec["kind"] == "video" and not written:
+                # No camera or screen share sent a frame (none on, or the tracks stayed muted).
+                item = {"error": "no video arrived: nobody else had their camera or screen share on"}
+                if sound_file:
+                    try:   # keep the sound
+                        audio = files.finish(sound_file.name, base + ".m4a")
+                        item["audio_only"] = {"path": audio, "seconds": files.duration(audio), "bytes": os.path.getsize(audio)}
+                    except Exception as e:
+                        item["audio_error"] = str(e)
+                written.append(item)
+            elif sound_file:
+                os.unlink(sound_file.name)
             out.append({"id": rid, "kind": rec["kind"], "files": written, **({"page": info} if info.get("error") else {})})
         return out
 

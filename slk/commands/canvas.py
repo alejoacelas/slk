@@ -269,6 +269,7 @@ class _MD(HTMLParser):
         self.list_style, self.depth, self.counters = [], 0, []
         self.href, self.in_table, self.row, self.rows, self.cell = None, False, [], [], None
         self.quote, self.pre = False, False
+        self.control, self.mention = 0, None   # inside <control>: a mention is an <a> without href holding @U… or #C…
 
     def _flush_block(self, prefix=""):
         text = self.buf.strip()
@@ -297,6 +298,8 @@ class _MD(HTMLParser):
             self.buf += "~~"
         elif tag == "code":
             self.buf += "`"
+        elif tag == "a" and self.control and not a.get("href"):
+            self.mention = ""
         elif tag in ("a", "lnk"):
             self.href = a.get("href")
             self.buf += "["
@@ -312,10 +315,10 @@ class _MD(HTMLParser):
             self.cell = ""
         elif tag == "br" and self.cell is None and not self.depth:
             self.buf += "\n"
-        elif tag == "control" or tag == "img":
-            alt = a.get("alt") or a.get("data-remapped") or ""
-            if alt:
-                self.buf += alt
+        elif tag == "control":
+            self.control += 1
+        elif tag == "img" and "data-is-slack" not in a:   # an emoji's :name: follows as text; other images show their alt
+            self.buf += a.get("alt") or ""
 
     def handle_endtag(self, tag):
         if tag in ("h1", "h2", "h3"):
@@ -352,6 +355,11 @@ class _MD(HTMLParser):
             self.buf += "~~"
         elif tag == "code":
             self.buf += "`"
+        elif tag == "control":
+            self.control = max(0, self.control - 1)
+        elif tag == "a" and self.mention is not None:
+            self.buf += f"![]({self.mention})"   # canvas markdown for a person or channel mention
+            self.mention = None
         elif tag in ("a", "lnk"):
             self.buf += f"]({self.href})" if self.href else "]"
             self.href = None
@@ -373,6 +381,9 @@ class _MD(HTMLParser):
             self.in_table = False
 
     def handle_data(self, data):
+        if self.mention is not None:
+            self.mention += data
+            return
         if self.cell is not None and not self.buf and data.strip() == "":
             return
         self.buf += data

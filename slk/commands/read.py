@@ -148,6 +148,8 @@ def text(R, s: str) -> str:
     """Slack mrkdwn markup -> readable text: <@U1> -> @Name, <#C1|x> -> #x, <url|label> -> label (url)."""
     def sub(m):
         target, label = m.group(1), m.group(2)
+        if target.startswith("@S") and not label:   # search results write a user group as <@S…>
+            return "@" + (R.group_handle(target[1:]) or target[1:])
         if target.startswith("@"):
             return "@" + (label or _safe_name(R, target[1:]))
         if target.startswith("#"):
@@ -156,7 +158,8 @@ def text(R, s: str) -> str:
             ch = R.data["channels"].get(target[1:])
             return "#" + (ch["name"] if ch else target[1:])
         if target.startswith("!subteam"):
-            return label or "@group"
+            handle = None if label else R.group_handle(target.partition("^")[2])
+            return label or ("@" + handle if handle else "@group")
         if target.startswith("!"):
             return "@" + (label or target[1:].split("^")[0])
         return f"{label} ({target})" if label and label != target else target
@@ -183,7 +186,7 @@ def render(R, msgs, channel_names: bool = False, show_day: bool = True, indent: 
             day = d
         where = ""
         if channel_names and m.get("channel"):
-            where = "#" + chan_name(R, m["channel"]) + "  "
+            where = chan_label(R, m["channel"]) + "  "
         body = text(R, message_text(m))
         if m.get("subtype") in ("channel_join", "channel_leave", "group_join"):
             body = f"[{body}]"
@@ -275,6 +278,12 @@ def _blocks_text(m):
                 walk(e)
     walk(m.get("blocks") or [])
     return "".join(out).strip()
+
+
+def chan_label(R, cid: str) -> str:
+    """The name as people write it: #channel, or @person for a direct message."""
+    nm = chan_name(R, cid)
+    return nm if nm.startswith("@") else "#" + nm
 
 
 def chan_name(R, cid: str) -> str:
@@ -386,7 +395,7 @@ def _message(c, args):
     if getattr(args, "json", False):
         return m
     link = c.call("chat.getPermalink", channel=ch, message_ts=ts).get("permalink")
-    return f"#{chan_name(R, ch)}  {link}\n" + render(R, [m])
+    return f"{chan_label(R, ch)}  {link}\n" + render(R, [m])
 
 
 def _permalink(c, args):

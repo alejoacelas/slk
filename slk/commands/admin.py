@@ -100,13 +100,13 @@ def register(sub):
     p.set_defaults(func=_connect_invites)
     p = _p(cs, "orgs", "organizations you share channels or DMs with", "slk admin connect orgs")
     p.set_defaults(func=_connect_orgs)
-    p = _p(cs, "accept", "accept an incoming channel invitation (not live-tested)",
+    p = _p(cs, "accept", "accept an incoming channel invitation",
            "slk admin connect accept I0123ABCD --channel-name partner-proj")
     p.add_argument("invite_id")
     p.add_argument("--channel-name", help="name for the channel on your side (default: the inviter's name)")
     p.add_argument("--private", action="store_true", help="make it private on your side")
     p.set_defaults(func=_connect_accept)
-    p = _p(cs, "decline", "decline an incoming channel invitation (not live-tested)", "slk admin connect decline I0123ABCD")
+    p = _p(cs, "decline", "decline an incoming channel invitation", "slk admin connect decline I0123ABCD")
     p.add_argument("invite_id")
     p.set_defaults(func=_connect_decline)
 
@@ -264,6 +264,11 @@ def _connect_invites(c, args):
     inv = out.get("connect_invites", [])
     if args.incoming:
         inv = [i for i in inv if i.get("direction") == "incoming"]
+    for i in inv:   # Slack leaves an accepted invitation at "sent"; the acceptance is in its own list
+        acc = i.get("acceptances") or []
+        if acc:
+            state = acc[-1].get("approval_status")
+            i["status"] = "accepted" if state == "approved" else f"accepted ({state})"
     if not args.all:
         inv = [i for i in inv if i.get("status") not in ("expired", "accepted", "revoked", "approved")]
     if _js(args):
@@ -271,8 +276,10 @@ def _connect_invites(c, args):
     lines = []
     for i in inv:
         ch = (i.get("channel") or {}).get("name")
-        who = (i.get("invite") or {}).get("recipient_email") or i.get("recipient_email") or \
-              ((i.get("inviting_team") or (i.get("invite") or {}).get("inviting_team") or {}).get("name"))
+        team = (i.get("inviting_team") or (i.get("invite") or {}).get("inviting_team") or {}).get("name")
+        email = (i.get("invite") or {}).get("recipient_email") or i.get("recipient_email")
+        # An incoming invitation is told apart by who sent it; an outgoing one by who it went to.
+        who = (team and f"from {team}") or email if i.get("direction") == "incoming" else (email and f"to {email}") or team
         lines.append(f"{(i.get('invite') or {}).get('id') or i.get('id')}  {i.get('direction')}  {i.get('status')}  "
                      f"{i.get('invite_type')}  {'#' + ch if ch else ''}  {who or ''}  {_d(i.get('date_last_updated'))}")
     return "\n".join(lines) or "No open Slack Connect invitations."
@@ -287,17 +294,27 @@ def _connect_orgs(c, args):
                      f"group-dms={o.get('mpim_channel_count')}" for o in out.get("organizations", [])) or "None."
 
 
+def _connect_invite(c, invite_id):
+    return next((i for i in c.call("connectInvites.list").get("connect_invites", [])
+                 if invite_id in ((i.get("invite") or {}).get("id"), i.get("id"))), {})
+
+
 def _connect_accept(c, args):
-    inv = next((i for i in c.call("connectInvites.list").get("connect_invites", [])
-                if args.invite_id in ((i.get("invite") or {}).get("id"), i.get("id"))), {})
+    inv = _connect_invite(c, args.invite_id)
     name = args.channel_name or (inv.get("channel") or {}).get("name")
     if not name:
         raise SystemExit("give --channel-name")
-    out = c.call("conversations.acceptSharedInvite", invite_id=args.invite_id, channel_name=name,
-                 is_private=args.private, free_trial_accepted=True)
+    # The browser session accepts by the invitation's signature; with invite_id alone Slack answers invite_not_found.
+    sig = (inv.get("invite") or {}).get("sig")
+    out = c.call("conversations.acceptSharedInvite", channel_name=name, is_private=args.private, free_trial_accepted=True,
+                 **({"sig": sig} if sig else {"invite_id": args.invite_id}))
     return out if _js(args) else f"accepted; channel #{name}"
 
 
 def _connect_decline(c, args):
-    out = c.call("conversations.ignoreInvite", invite_id=args.invite_id)
+    # Like accepting, this goes by the invitation's signature: with invite_id Slack answers missing_argument.
+    sig = (_connect_invite(c, args.invite_id).get("invite") or {}).get("sig")
+    if not sig:
+        raise SystemExit(f"no open invitation {args.invite_id} (see slk admin connect invites --incoming)")
+    out = c.call("conversations.ignoreInvite", sig=sig)
     return out if _js(args) else "declined"
