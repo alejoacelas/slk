@@ -56,6 +56,12 @@ def refresh_agent_chrome(team_hint: str = "") -> dict:
 
 
 # ---------- slk's own Chrome profile ----------
+# Chrome's device-bound session cookies: when Chrome offers them at sign-in, Slack ties the session to a key only
+# that Chrome holds and issues a `dbd` cookie that lasts 30 minutes, so a session copied out of the browser stops
+# working. With the feature off, Slack falls back to its ordinary long-lived `d` cookie.
+NO_DBSC = "--disable-features=DeviceBoundSessions,DeviceBoundSessionCredentials,DeviceBoundSessionCredentialsRefreshQuota"
+
+
 def _profile_in_use() -> bool:
     """Chrome leaves a SingletonLock symlink (host-pid) in a profile it has open."""
     try:
@@ -73,7 +79,7 @@ def _open_profile(headless: bool):
     PROFILE.mkdir(parents=True, exist_ok=True)
     os.chmod(PROFILE, 0o700)   # the profile holds the Slack session cookie
     # Always the same flags, so the cookie store written by a visible window can be read by a headless one.
-    return Chrome(str(PROFILE), headless=headless, args=["--use-mock-keychain", "--window-size=1200,900"])
+    return Chrome(str(PROFILE), headless=headless, args=["--use-mock-keychain", NO_DBSC, "--window-size=1200,900"])
 
 
 def _first_page(chrome):
@@ -247,7 +253,7 @@ def login(workspace: str = "", keep_open: bool = False, timeout: float = 600, se
         print("slk's Chrome profile is already signed in; reading the session. To add another workspace:\n"
               "  slk auth login --workspace NAME.slack.com", file=sys.stderr)
         return refresh_profile()
-    proc = subprocess.Popen([find_chrome(), f"--user-data-dir={PROFILE}", "--use-mock-keychain", "--no-first-run",
+    proc = subprocess.Popen([find_chrome(), f"--user-data-dir={PROFILE}", "--use-mock-keychain", NO_DBSC, "--no-first-run",
                              "--no-default-browser-check", "--window-size=1200,900", url],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("Sign in to Slack in the Chrome window that just opened. If Slack offers to open the desktop app,\n"
