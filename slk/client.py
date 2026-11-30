@@ -30,6 +30,8 @@ class Client:
 
     def call(self, method: str, files: dict | None = None, raw: bool = False, **params):
         """POST a method. params are sent as form fields; dict/list values are JSON-encoded."""
+        if os.environ.get("SLK_READONLY") and not _is_read(method):
+            raise SlackError(method, {"ok": False, "error": "refused_by_SLK_READONLY"})
         if files is not None and not isinstance(files, dict):
             params["files"], files = files, None  # a Slack param named `files` (e.g. files.completeUploadExternal)
         fields = {"token": self.team["token"], "_x_reason": "slk", "_x_mode": "online", "_x_sonic": "true",
@@ -90,6 +92,16 @@ class Client:
                                                    "User-Agent": self.session.get("user_agent", "Mozilla/5.0")})
         with urllib.request.urlopen(req, timeout=120) as r:
             return r.read()
+
+
+READ_VERBS = ("list", "info", "history", "replies", "get", "view", "counts", "search", "members", "lookup",
+              "test", "feed", "read", "messages", "query", "suggestions", "fetch",
+              "boot", "getWebSocketURL", "userBoot", "shares", "conversations")
+
+
+def _is_read(method: str) -> bool:
+    last = method.rsplit(".", 1)[-1]
+    return last.startswith(READ_VERBS) or method.startswith("search.")
 
 
 def _default_team(teams: dict) -> str:

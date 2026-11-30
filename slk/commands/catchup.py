@@ -94,7 +94,7 @@ def _unreads(c, args):
     counts, convs = unread_convs(c)
     data = []
     for x in convs:
-        msgs = [] if args.counts else history_range(c, x["id"], args.max, oldest=x["last_read"])
+        msgs = [] if args.counts else history_range(c, x["id"], args.max, oldest=(x["last_read"] if float(x.get("last_read") or 0) > 0 else None))
         msgs = [m for m in msgs if m["ts"] != x["last_read"]]
         data.append({**x, "name": chan_name(R, x["id"]), "messages": msgs})
     if getattr(args, "json", False):
@@ -370,7 +370,7 @@ def _catchup(c, args):
     parts.append(f"\n== Unread conversations ({len(convs)})")
     for x in convs:
         nm = chan_name(R, x["id"])
-        msgs = [m for m in history_range(c, x["id"], args.max, oldest=x["last_read"]) if m["ts"] != x["last_read"]]
+        msgs = [m for m in history_range(c, x["id"], args.max, oldest=(x["last_read"] if float(x.get("last_read") or 0) > 0 else None)) if m["ts"] != x["last_read"]]
         parts.append(f"  {nm if nm.startswith('@') else '#' + nm}" + (f"  {x['mention_count']} mention(s)" if x.get("mention_count") else ""))
         parts.append(render(R, msgs, show_day=False, indent="    ", brief=True))
     now = time.time()
