@@ -52,8 +52,7 @@ def refresh_agent_chrome(team_hint: str = "") -> dict:
     finally:
         _chrome("tab", "close")
     session = {"d": jar["d"], "cookies": jar, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
-    save(session)
-    return _summary(session)
+    return _summary(merge_save(session))
 
 
 # ---------- slk's own Chrome profile ----------
@@ -201,8 +200,7 @@ def _finish(jar: dict, teams: dict, ua: str) -> dict:
     for t in bad:
         print(f"warning: {teams[t]['name']} rejected its token (auth.test failed); left out", file=sys.stderr)
         del teams[t]
-    save(session)
-    return _summary(session)
+    return _summary(merge_save(session))
 
 
 def _d_cookie_on_disk() -> bool:
@@ -387,8 +385,7 @@ def paste() -> dict:
     session["cookies"] = jar
     session["teams"][t["team_id"]] = team
     session["refreshed"] = int(time.time())
-    save(session)
-    return _summary(session)
+    return _summary(merge_save(session))
 
 
 def logout() -> str:
@@ -411,6 +408,43 @@ def _works(session: dict, team_id: str) -> bool:
 
 def _summary(session: dict) -> dict:
     return {k: {"name": v.get("name"), "domain": v.get("domain")} for k, v in session["teams"].items()}
+
+
+def team_session(session: dict, team_id: str | None) -> dict:
+    """The session as seen by one workspace: its own cookies when it has them (sign-ins from different
+    browsers each bring their own cookie jar), otherwise the shared ones."""
+    jar = (session["teams"].get(team_id) or {}).get("cookies") if team_id else None
+    return {**session, "d": jar["d"], "cookies": jar} if jar else session
+
+
+def merge_save(new: dict) -> dict:
+    """Save a fresh sign-in without dropping workspaces signed in elsewhere: every workspace keeps the cookies
+    it was signed in with, and a workspace in the new sign-in takes the new ones."""
+    old = load(missing_ok=True) or {"teams": {}}
+    old_jar = old.get("cookies") or ({"d": old["d"]} if old.get("d") else None)
+    new_jar = new.get("cookies") or {"d": new["d"]}
+    teams = {}
+    for tid, t in old.get("teams", {}).items():
+        t = dict(t)
+        if not t.get("cookies") and old_jar:
+            t["cookies"] = old_jar
+        teams[tid] = t
+    for tid, t in new["teams"].items():
+        teams[tid] = {**t, "cookies": new_jar}
+    session = {**new, "teams": teams}
+    save(session)
+    return session
+
+
+def forget(team: str) -> str:
+    s = load()
+    hits = [k for k, v in s["teams"].items() if team in (k, v.get("domain"), v.get("name"))]
+    if not hits:
+        raise SystemExit(f"No saved workspace matches {team!r}.")
+    for k in hits:
+        del s["teams"][k]
+    save(s)
+    return f"Removed {', '.join(hits)} from the saved session."
 
 
 def save(session: dict) -> None:

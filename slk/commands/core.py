@@ -50,6 +50,9 @@ def register(sub):
                  ).set_defaults(func=lambda c, a: auth.paste(), no_client=True)
     s.add_parser("logout", help="delete the saved session (~/.config/slk/session.json)"
                  ).set_defaults(func=lambda c, a: auth.logout(), no_client=True)
+    f = s.add_parser("forget", help="remove one workspace from the saved session (others stay signed in)")
+    f.add_argument("workspace", help="name, subdomain or team id")
+    f.set_defaults(func=lambda c, a: auth.forget(a.workspace), no_client=True)
     s.add_parser("workspaces", help="list the workspaces in the saved session").set_defaults(
         func=lambda c, a: {k: {"name": v["name"], "domain": v["domain"], "user": v.get("user_id")}
                            for k, v in auth.load()["teams"].items()}, no_client=True)

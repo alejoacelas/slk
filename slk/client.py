@@ -27,6 +27,7 @@ class Client:
                              ", ".join(f"{v['domain']} ({v['name']})" for v in teams.values()))
         self.team_id = match[0]
         self.team = teams[self.team_id]
+        self.session = auth.team_session(s, self.team_id)
         self.base = API.format(domain=self.team["domain"])
 
     def call(self, method: str, files: dict | None = None, raw: bool = False, **params):

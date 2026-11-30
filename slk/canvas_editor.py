@@ -154,7 +154,7 @@ def edit(team_id: str, fid: str, op: str, args: tuple, server_html, timeout: flo
     """Run one operation on the canvas, then keep the editor open until Slack serves the same text the editor
     shows: the editor syncs in batches over several seconds and closing early loses changes.
     Returns (operation result, whether the server caught up)."""
-    with webclient.session() as page:
+    with webclient.session(team=team_id) as page:
         ed = Editor(page)
         ed.open(team_id, fid)
         result = getattr(ed, op)(*args)

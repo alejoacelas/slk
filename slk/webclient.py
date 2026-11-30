@@ -12,9 +12,10 @@ from .media.cdp import Chrome, CDPError
 BASE_ARGS = ["--use-mock-keychain", "--window-size=1440,900"]
 
 
-def start(profile: str | Path, headless: bool = True, log_path: str | None = None, args: list[str] = ()) -> Chrome:
-    """Start Chrome on a fresh profile and give it the Slack session cookie."""
-    s = auth.load()
+def start(profile: str | Path, headless: bool = True, log_path: str | None = None, args: list[str] = (),
+          team: str | None = None) -> Chrome:
+    """Start Chrome on a fresh profile and give it the Slack session cookies (the workspace's own, if it has them)."""
+    s = auth.team_session(auth.load(), team)
     shutil.rmtree(profile, ignore_errors=True)
     os.makedirs(profile, mode=0o700)
     chrome = Chrome(str(profile), headless=headless, log_path=log_path, args=[
@@ -25,12 +26,12 @@ def start(profile: str | Path, headless: bool = True, log_path: str | None = Non
 
 
 @contextlib.contextmanager
-def session(headless: bool = True):
+def session(headless: bool = True, team: str | None = None):
     """A one-shot Chrome with the Slack cookie; yields its first page and deletes the profile afterwards."""
     root = tempfile.mkdtemp(prefix="slk-web-")
     chrome = None
     try:
-        chrome = start(os.path.join(root, "profile"), headless=headless, log_path=os.path.join(root, "chrome.log"))
+        chrome = start(os.path.join(root, "profile"), headless=headless, log_path=os.path.join(root, "chrome.log"), team=team)
         yield chrome.new_page()
     finally:
         if chrome:

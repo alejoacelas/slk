@@ -39,7 +39,7 @@ class Daemon:
 
     # ---------- browser ----------
     def start(self):
-        self.chrome = webclient.start(self.dir / "profile", headless=not os.environ.get("SLK_HUDDLE_HEADFUL"),
+        self.chrome = webclient.start(self.dir / "profile", team=self.team_id, headless=not os.environ.get("SLK_HUDDLE_HEADFUL"),
                                       log_path=str(self.dir / "chrome.log"), args=[
             "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--mute-audio",
             "--autoplay-policy=no-user-gesture-required"])
