@@ -59,7 +59,7 @@ def refresh_agent_chrome(team_hint: str = "") -> dict:
 # Chrome's device-bound session cookies: when Chrome offers them at sign-in, Slack ties the session to a key only
 # that Chrome holds and issues a `dbd` cookie that lasts 30 minutes, so a session copied out of the browser stops
 # working. With the feature off, Slack falls back to its ordinary long-lived `d` cookie.
-NO_DBSC = "--disable-features=DeviceBoundSessions,DeviceBoundSessionCredentials,DeviceBoundSessionCredentialsRefreshQuota"
+NO_DBSC = "--disable-features=DeviceBoundSessions"
 
 
 def _profile_in_use() -> bool:
@@ -91,21 +91,21 @@ def _first_page(chrome):
     return chrome.new_page()
 
 
-# Slack's session cookies. `d` is the session; newer sign-ins also need `dbd` (Slack answers HTTP 403 without it)
-# and set `d-s`. Send every one the browser has.
-SESSION_COOKIES = ("d", "d-s", "dbd")
+# Slack's session cookies. `d` is the session; sessions bound to the device (Chrome's DBSC, Slack since
+# 16 Nov 2026) also need `dbd`, a 30-minute cookie (Slack answers HTTP 403 without it).
+SESSION_COOKIES = ("d", "dbd")   # not d-s: replaying it got sessions revoked on an Enterprise Grid org (msga #139)
 
 
 def cookie_header(session: dict) -> str:
     jar = session.get("cookies") or {"d": session["d"]}
-    return "; ".join(f"{k}={v}" for k, v in jar.items() if v)
+    return "; ".join(f"{k}={v}" for k, v in jar.items() if v and k in SESSION_COOKIES)
 
 
 def browser_cookies(session: dict, days: int = 365) -> list:
     """The session's cookies in the shape CDP's Storage.setCookies takes."""
     jar = session.get("cookies") or {"d": session["d"]}
     return [{"name": k, "value": v, "domain": ".slack.com", "path": "/", "secure": True, "httpOnly": True,
-             "sameSite": "Lax", "expires": time.time() + 86400 * days} for k, v in jar.items() if v]
+             "sameSite": "Lax", "expires": time.time() + 86400 * days} for k, v in jar.items() if v and k in SESSION_COOKIES]
 
 
 def _jar(cookies: list) -> dict:
