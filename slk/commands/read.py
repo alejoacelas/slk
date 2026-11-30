@@ -36,7 +36,8 @@ def edge(client, path, **body):
 
 
 def parse_when(s: str | None, end: bool = False) -> str | None:
-    """'2026-11-30', '2026-11-30 14:00', 'today', 'yesterday', '3d', '12h', '30m', or a Slack ts/epoch -> epoch string.
+    """'2026-11-30', '2026-11-30 14:00', an ISO time ('2026-11-30T14:00:05+01:00'), 'today', 'yesterday', '3d', '12h',
+    '30m', or a Slack ts/epoch -> epoch string.
     With end=True a bare date means the end of that day."""
     if not s:
         return None
@@ -47,7 +48,7 @@ def parse_when(s: str | None, end: bool = False) -> str | None:
     m = re.fullmatch(r"(\d+)\s*([mhdw])", s)
     if m:
         n, u = int(m.group(1)), m.group(2)
-        return str((now - timedelta(**{{"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}[u]: n})).timestamp())
+        return _ts((now - timedelta(**{{"m": "minutes", "h": "hours", "d": "days", "w": "weeks"}[u]: n})).timestamp())
     day = None
     if s in ("today", "yesterday"):
         day = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=s == "yesterday")
@@ -56,13 +57,23 @@ def parse_when(s: str | None, end: bool = False) -> str | None:
             try:
                 day = datetime.strptime(s, fmt).astimezone()
                 if fmt != "%Y-%m-%d":
-                    return str(day.timestamp())
+                    return _ts(day.timestamp())
                 break
             except ValueError:
                 continue
     if day is None:
-        raise SystemExit(f"Can't read the date {s!r}: use YYYY-MM-DD, 'YYYY-MM-DD HH:MM', today, yesterday, 3d, 12h or an epoch")
-    return str((day + timedelta(days=1)).timestamp() - 0.000001 if end else day.timestamp())
+        try:  # full ISO 8601, with seconds and/or a UTC offset or Z
+            return _ts(datetime.fromisoformat(s.upper()).astimezone().timestamp())
+        except ValueError:
+            pass
+        raise SystemExit(f"Can't read the date {s!r}: use YYYY-MM-DD, 'YYYY-MM-DD HH:MM', an ISO time, today, "
+                         "yesterday, 3d, 12h, or a Slack ts/epoch")
+    return _ts((day + timedelta(days=1)).timestamp() - 0.000001 if end else day.timestamp())
+
+
+def _ts(epoch: float) -> str:
+    """Slack ts format: Slack ignores `oldest`/`latest` with more than 6 decimals (str(float) can give 7)."""
+    return f"{epoch:.6f}"
 
 
 def local(ts, fmt="%Y-%m-%d %H:%M") -> str:
@@ -172,7 +183,7 @@ def render(R, msgs, channel_names: bool = False, show_day: bool = True, indent: 
         where = ""
         if channel_names and m.get("channel"):
             where = "#" + chan_name(R, m["channel"]) + "  "
-        body = text(R, m.get("text") or _blocks_text(m) or "")
+        body = text(R, message_text(m))
         if m.get("subtype") in ("channel_join", "channel_leave", "group_join"):
             body = f"[{body}]"
         if brief:
@@ -189,7 +200,7 @@ def render(R, msgs, channel_names: bool = False, show_day: bool = True, indent: 
         if not in_thread and m.get("thread_ts") and m.get("thread_ts") != m.get("ts") and not m.get("reply_count"):
             extra.append(f"in thread {m['thread_ts']}")
         for r in m.get("reactions", []):
-            extra.append(f":{r['name']}: {r.get('count', len(r.get('users', [])))}")
+            extra.append(reaction_text(R, r))
         for f in m.get("files", []):
             extra.append(f"file: {f.get('name') or f.get('title') or f.get('id')} ({f.get('id')})")
         for a in m.get("attachments", []):
@@ -206,21 +217,57 @@ def render(R, msgs, channel_names: bool = False, show_day: bool = True, indent: 
     return "\n".join(lines) if lines else f"{indent}(no messages)"
 
 
+def reaction_text(R, r) -> str:
+    """':+1: Alice, Bob' (and '+N' when Slack lists fewer users than the count)."""
+    users = r.get("users") or []
+    count = r.get("count", len(users))
+    names = ", ".join(_safe_name(R, u) for u in users)
+    more = count - len(users)
+    return f":{r['name']}: " + (names + (f" +{more}" if more > 0 else "") if names else str(count))
+
+
+_LAYOUT = ("section", "header", "context", "image", "actions", "input", "markdown", "table")
+
+
+def message_text(m) -> str:
+    """The message's text. Messages built from layout blocks (section, header, context…, usually from apps) carry
+    only a fallback in `text`, so their blocks are rendered instead; rich_text blocks mirror `text`."""
+    blocks = m.get("blocks") or []
+    if any(b.get("type") in _LAYOUT for b in blocks):
+        bt = _blocks_text(m)
+        if bt:
+            return bt
+    return m.get("text") or _blocks_text(m) or ""
+
+
 def _blocks_text(m):
     out = []
 
     def walk(el):
         if isinstance(el, dict):
-            if el.get("type") == "text" and "text" in el:
+            t = el.get("type")
+            if t in ("header", "section", "context", "markdown") and out and not out[-1].endswith("\n"):
+                out.append("\n")
+            if t == "text" and "text" in el:
                 out.append(el["text"])
-            elif el.get("type") == "user":
+            elif t in ("mrkdwn", "plain_text") and isinstance(el.get("text"), str):
+                out.append(el["text"] + "\n")
+                return
+            elif t == "markdown" and isinstance(el.get("text"), str):
+                out.append(el["text"] + "\n")
+                return
+            elif t == "image" and el.get("alt_text"):
+                out.append(f"[image: {el['alt_text']}]\n")
+            elif t == "user":
                 out.append(f"<@{el.get('user_id')}>")
-            elif el.get("type") == "link":
+            elif t == "link":
                 out.append(el.get("text") or el.get("url", ""))
-            for v in el.values():
-                if isinstance(v, (list, dict)):
+            if t == "actions":
+                return
+            for k, v in el.items():
+                if isinstance(v, (list, dict)) and k != "accessory":
                     walk(v)
-            if el.get("type") in ("rich_text_section", "rich_text_preformatted", "rich_text_quote") and out:
+            if t in ("rich_text_section", "rich_text_preformatted", "rich_text_quote") and out:
                 out.append("\n")
         elif isinstance(el, list):
             for e in el:
@@ -248,7 +295,7 @@ def history_range(c, channel, limit, oldest=None, latest=None):
     """Newest-first pages of conversations.history until limit (0 = everything in range); returns oldest-first."""
     msgs, cursor = [], None
     if oldest and not latest:
-        latest = str(time.time() + 60)  # with only `oldest`, Slack returns the oldest window instead of the newest
+        latest = _ts(time.time() + 60)  # with only `oldest`, Slack returns the oldest window instead of the newest
     while True:
         page = 200 if not limit else min(200, limit - len(msgs))
         out = c.call("conversations.history", channel=channel, limit=page, cursor=cursor, oldest=oldest,
@@ -279,9 +326,12 @@ def register(sub):
                "  slk history https://x.slack.com/archives/C123/p1700000000123456")
     p.add_argument("channel", help="#name, name, @user (DM), C…/D…/G… id or a permalink")
     p.add_argument("-n", "--limit", type=int, default=30, help="messages to show, newest N (default 30; 0 = all in range)")
-    p.add_argument("--since", help="oldest date: YYYY-MM-DD, 'YYYY-MM-DD HH:MM', today, yesterday, 3d, 12h")
-    p.add_argument("--until", help="newest date (same formats; a bare date includes that whole day)")
-    p.add_argument("--threads", action="store_true", help="also print every thread's replies under its parent")
+    p.add_argument("--since", help="oldest time: YYYY-MM-DD, 'YYYY-MM-DD HH:MM', ISO 8601 (2026-11-30T14:00:00Z), "
+                   "today, yesterday, 3d, 12h, 30m, or a Slack ts / epoch (1700000000.123456)")
+    p.add_argument("--until", help="newest time (same formats; a bare date includes that whole day)")
+    p.add_argument("--threads", action="store_true",
+                   help="also fetch every thread's replies: printed under the parent, or as each parent's "
+                        "\"replies\" list with --json")
     p.set_defaults(func=_history)
 
     p = parser(sub, "thread", "a thread: the parent message and every reply",
@@ -306,12 +356,14 @@ def _history(c, args):
     R = Resolver(c)
     ch = R.channel_id(args.channel)
     msgs = history_range(c, ch, args.limit, parse_when(args.since), parse_when(args.until, end=True))
+    kids = {m["ts"]: replies(c, ch, m["ts"])[1:] for m in msgs if m.get("reply_count")} if args.threads else {}
     if getattr(args, "json", False):
+        if args.threads:
+            for m in msgs:
+                if m["ts"] in kids:
+                    m["replies"] = kids[m["ts"]]
         return msgs
-    if not args.threads:
-        return render(R, msgs)
-    kids = {m["ts"]: replies(c, ch, m["ts"])[1:] for m in msgs if m.get("reply_count")}
-    return render(R, msgs, children=kids)
+    return render(R, msgs, children=kids or None)
 
 
 def _thread(c, args):

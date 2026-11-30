@@ -24,10 +24,10 @@ def register(sub):
     p.set_defaults(func=_download)
 
     p = parser(sub, "files", "list files, show one, or delete one",
-               "slk files list --channel '#general' --user me -n 20\n  slk files info F0123ABC\n  slk files delete F0123ABC")
+               "slk files list '#general' --user me -n 20\n  slk files info F0123ABC\n  slk files delete F0123ABC")
     p.add_argument("action", nargs="?", default="list", choices=["list", "info", "delete"])
-    p.add_argument("file", nargs="?", help="file id for info/delete")
-    p.add_argument("--channel")
+    p.add_argument("file", nargs="?", help="list: channel (same as --channel); info/delete: file id or permalink")
+    p.add_argument("--channel", help="list: only files shared in this channel")
     p.add_argument("--user", help="@name, id or 'me'")
     p.add_argument("--types", help="all, spaces, snippets, images, gdocs, zips, pdfs")
     p.add_argument("-n", "--limit", type=int, default=20)
@@ -106,7 +106,13 @@ def _download(c, args):
 
 def _files(c, args):
     R = Resolver(c)
+    if args.action == "list" and args.file:
+        if args.channel and R.channel_id(args.channel) != R.channel_id(args.file):
+            raise SystemExit(f"slk files list: two different channels given ({args.file!r} and --channel {args.channel!r})")
+        args.channel = args.file
     if args.action in ("info", "delete"):
+        if args.channel or args.user or args.types:
+            raise SystemExit(f"slk files {args.action} takes only a file id; --channel/--user/--types are for list")
         if not args.file:
             raise SystemExit(f"slk files {args.action} FILE_ID")
         fid = _file_ids(c, args.file)[0]

@@ -12,8 +12,16 @@ def out(obj, args):
         print(obj)
 
 
+EPILOG = """\
+any method:  slk call METHOD key=value ...   (e.g. slk call conversations.info channel=C0123ABC)
+             reaches every Slack API method the web client can, with the same session
+read-only:   SLK_READONLY=1 slk ...   refuses every method that writes (post, react, edit, delete...)
+help:        slk COMMAND --help shows each command's options and examples"""
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="slk", description=__doc__)
+    p = argparse.ArgumentParser(prog="slk", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog=EPILOG)
     p.add_argument("-w", "--workspace", help="team id, subdomain or name (default ~/.config/slk/default)")
     p.add_argument("--json", action="store_true", help="raw JSON output")
     sub = p.add_subparsers(dest="cmd", metavar="COMMAND")

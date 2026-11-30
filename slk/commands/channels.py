@@ -40,7 +40,7 @@ def register(sub):
 
     p = parser(sub, "users", "people: list, info, whois (org, presence, timezone, local time, status)",
                "slk users list --match alex\n  slk users list --external\n  slk users info @alice\n"
-               "  slk users whois alejo@impact-ops.org")
+               "  slk users whois someone@example.org")
     p.add_argument("action", nargs="?", default="list", choices=["list", "info", "whois"])
     p.add_argument("user", nargs="?", help="@name, name, email or U… id")
     p.add_argument("--match", help="list: name/email contains this text")

@@ -127,13 +127,25 @@ def _me(c, args):
     prof = c.call("users.profile.get")["profile"]
     pres = c.call("users.getPresence")
     dnd = c.call("dnd.info")
+    me = c.call("users.info", user=c.call("auth.test")["user_id"])["user"]
+    tz = me.get("tz")
     if _js(args):
-        return {"profile": prof, "presence": pres, "dnd": dnd}
+        return {"profile": prof, "presence": pres, "dnd": dnd,
+                "tz": {k: me.get(k) for k in ("tz", "tz_label", "tz_offset")}}
     return "\n".join([f"{prof.get('real_name')} ({prof.get('display_name') or '-'}) <{prof.get('email')}>",
                       f"  title: {prof.get('title') or '-'}",
                       f"  status: {_status_line(prof)}",
+                      f"  timezone: {me.get('tz_label') or tz} ({tz}), now {_local_now(tz)}" if tz else "  timezone: -",
                       f"  presence: {pres.get('presence')}{' (set to away)' if pres.get('manual_away') else ''}",
                       f"  do not disturb: {_dnd_text(dnd)}"])
+
+
+def _local_now(tz: str) -> str:
+    from zoneinfo import ZoneInfo
+    try:
+        return datetime.now(ZoneInfo(tz)).strftime("%a %H:%M")
+    except Exception:
+        return "?"
 
 
 def _status_show(c, args):

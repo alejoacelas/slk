@@ -9,7 +9,7 @@ def register(sub):
     p = parser(sub, "search", "search messages (default), files, people or channels",
                "slk search 'budget in:#general from:@alice after:2026-11-01 has:link'\n"
                "  slk search 'is:thread deadline' --limit 300 --sort timestamp\n"
-               "  slk search files 'report' --limit 20\n  slk search people alejo@impact-ops.org\n"
+               "  slk search files 'report' --limit 20\n  slk search people someone@example.org\n"
                "  slk search channels zz-\n"
                "modifiers in the query are Slack's own: in: from: to: has:link has:pin has::emoji: is:thread is:saved\n"
                "before: after: on: during: with: -word \"exact phrase\"")

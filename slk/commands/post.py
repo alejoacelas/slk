@@ -179,7 +179,7 @@ def register(sub):
     p.set_defaults(func=_schedule)
 
     p = parser(sub, "scheduled", "scheduled messages: list, cancel",
-               "slk scheduled\n  slk scheduled cancel Dr0123ABC")
+               "slk scheduled\n  slk scheduled cancel Dr0123ABC\n" + _SCHEDULED_NOTE)
     p.add_argument("action", nargs="?", default="list", choices=["list", "cancel"])
     p.add_argument("id", nargs="?", help="draft id of the scheduled message")
     p.set_defaults(func=_scheduled)
@@ -270,6 +270,13 @@ def _pins(c, args):
     return render(R, sorted(msgs, key=lambda m: m["ts"])) if msgs else "(no pins)"
 
 
+def _bookmark_line(b) -> str:
+    """id, title (or the bookmark's kind when it has none, e.g. '(pinned message)'), link if any."""
+    kind = (b.get("type") or "bookmark").replace("_", " ")
+    title = b.get("title") or f"({kind})"
+    return "  ".join(x for x in (b["id"], (b.get("emoji") or "") + title, b.get("link") or "") if x)
+
+
 def _bookmark(c, args):
     R = Resolver(c)
     ch = R.channel_id(args.channel)
@@ -277,7 +284,7 @@ def _bookmark(c, args):
         out = c.call("bookmarks.list", channel_id=ch)
         if getattr(args, "json", False):
             return out
-        return "\n".join(f"{b['id']}  {b.get('title')}  {b.get('link')}" for b in out.get("bookmarks", [])) or "(no bookmarks)"
+        return "\n".join(_bookmark_line(b) for b in out.get("bookmarks", [])) or "(no bookmarks)"
     if args.action == "add":
         if len(args.rest) < 2:
             raise SystemExit("slk bookmark add CHANNEL TITLE URL [EMOJI]")
@@ -305,6 +312,12 @@ def _schedule(c, args):
     return out if getattr(args, "json", False) else "scheduled " + draft_line(R, out["draft"])
 
 
+_SCHEDULED_NOTE = ("note: this lists messages scheduled in Slack itself (app or slk). Messages an app or bot token "
+                   "scheduled through the public chat.scheduleMessage API are not visible here: Slack's own "
+                   "Scheduled view doesn't show them either, and chat.scheduledMessages.list refuses the browser "
+                   "token. List or cancel those with the token that scheduled them.")
+
+
 def _scheduled(c, args):
     from .catchup import list_drafts, draft_line, delete_draft
     R = Resolver(c)
@@ -312,7 +325,8 @@ def _scheduled(c, args):
     if args.action == "list":
         if getattr(args, "json", False):
             return drafts
-        return "\n".join(draft_line(R, d) for d in sorted(drafts, key=lambda d: d["date_scheduled"])) or "(nothing scheduled)"
+        lines = "\n".join(draft_line(R, d) for d in sorted(drafts, key=lambda d: d["date_scheduled"]))
+        return (lines or "(nothing scheduled)") + "\n" + _SCHEDULED_NOTE
     if not args.id:
         raise SystemExit("slk scheduled cancel DRAFT_ID (see slk scheduled)")
     out = delete_draft(c, args.id, drafts)
