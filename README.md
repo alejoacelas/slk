@@ -419,6 +419,13 @@ describes how huddles work.
 
 - **Unofficial.** These are Slack's internal methods, with no promise of stability.
   A Slack release can break a command without notice.
+- **Device-bound sessions.** Since 16 November 2026, Slack binds new Chrome and Edge
+  sign-ins to the device: it adds a cookie (`dbd`) that lasts 30 minutes and that only
+  that browser can renew, so a copied session stops working within the hour.
+  `slk auth login` signs in with that Chrome feature turned off, so Slack issues its
+  ordinary long-lived session. If your workspace admin enforces device binding, or Slack
+  stops accepting unbound sessions, slk sessions will expire quickly. On Enterprise Grid,
+  admins can see and sign out unofficial clients.
 - **It acts as you.** Everything slk does shows up in Slack as done by you. A huddle
   session shows you as active and marks the conversation it opens as read.
 - **The session is as sensitive as your password.** Anyone with
