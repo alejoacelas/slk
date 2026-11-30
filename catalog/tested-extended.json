@@ -1,0 +1,1016 @@
+[
+ {
+  "method": "canvases.create",
+  "params": {
+   "title": "…"
+  },
+  "works_with_browser_token": false,
+  "notes": "not_allowed_token_type; also canvases.edit, canvases.delete, canvases.access.set/delete, canvases.sections.lookup, conversations.canvases.create.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "files.createCanvas",
+  "params": {
+   "title": "…",
+   "markdown": "markdown text"
+  },
+  "works_with_browser_token": true,
+  "notes": "Internal route for canvases.create. Content goes in `markdown` (document_content, content, text, blocks are ignored). The title also becomes the first H1. `channel_id` makes it fail with channel_not_found; make a channel canvas with conversations.addTab instead.",
+  "tested_by": "canvas create"
+ },
+ {
+  "method": "conversations.addTab",
+  "params": {
+   "channel_id": "C…",
+   "type": "canvas",
+   "data": {
+    "file_id": "F…",
+    "access_level": "write|read"
+   }
+  },
+  "works_with_browser_token": true,
+  "notes": "Adds a canvas as a channel tab (captured from the web client's Add canvas). Response lists the channel's tabs.",
+  "tested_by": "canvas create --tab, canvas tab"
+ },
+ {
+  "method": "conversations.removeTab",
+  "params": {
+   "channel_id": "C…",
+   "id": "Ct… tab id from conversations.info properties.tabs"
+  },
+  "works_with_browser_token": true,
+  "notes": "Removes the tab; the canvas stays.",
+  "tested_by": "canvas tab --remove"
+ },
+ {
+  "method": "files.share",
+  "params": {
+   "file": "F…",
+   "channel": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Shares a canvas (posts it) in a channel; channel members get write access.",
+  "tested_by": "canvas share"
+ },
+ {
+  "method": "files.unshare",
+  "params": {
+   "file": "F…",
+   "channel": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "canvas unshare"
+ },
+ {
+  "method": "files.getShares",
+  "params": {
+   "file_id": "F…"
+  },
+  "works_with_browser_token": true,
+  "notes": "conversation_shares and tab_shares, each {public|private: {C…: [{access, source, …}]}}.",
+  "tested_by": "canvas access"
+ },
+ {
+  "method": "files.enableCrossWorkspaceLinkSharing",
+  "params": {
+   "file_id": "F…",
+   "entity_id": "T… team id",
+   "entity_type": "workspace",
+   "access_level": "read|comment|write"
+  },
+  "works_with_browser_token": true,
+  "notes": "Link access for the whole workspace (canvases.access.set equivalent for the workspace). files.info shows it as org_or_workspace_access.",
+  "tested_by": "canvas access --link-access"
+ },
+ {
+  "method": "files.disableCrossWorkspaceLinkSharing",
+  "params": {
+   "file_id": "F…",
+   "entity_id": "T…",
+   "entity_type": "workspace"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "canvas access --link-access none"
+ },
+ {
+  "method": "files.delete",
+  "params": {
+   "file": "F…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Deletes canvases and lists too (canvases.delete refuses the browser token).",
+  "tested_by": "canvas delete, lists delete"
+ },
+ {
+  "method": "files.list",
+  "params": {
+   "types": "canvases|lists",
+   "count": "≤100",
+   "channel": "C… optional",
+   "user": "U… optional"
+  },
+  "works_with_browser_token": true,
+  "notes": "Search index lags a few seconds behind creation. An unknown type returns all files.",
+  "tested_by": "canvas list, lists list"
+ },
+ {
+  "method": "files.info + GET url_private",
+  "params": {
+   "file": "F…"
+  },
+  "works_with_browser_token": true,
+  "notes": "url_private of a canvas returns its HTML (quip-canvas-content); slk converts it to markdown. Lists: data-section-style 5 bullet, 6 numbered, 7 checklist; class=checked.",
+  "tested_by": "canvas read"
+ },
+ {
+  "method": "files.getContentHtml",
+  "params": {
+   "file_id": "F…"
+  },
+  "works_with_browser_token": false,
+  "notes": "not_markdown_file for canvases.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "/canvas/-/edit-document (Quip)",
+  "params": {
+   "thread": "…",
+   "document": "…",
+   "session": "…",
+   "sequence": "n",
+   "data_binary": "protobuf with Automerge changes"
+  },
+  "works_with_browser_token": null,
+  "notes": "How the web client edits canvases (captured). Not implemented: needs Quip protobufs and Automerge change encoding. Related routes: /canvas/-/call-handler/create-collab-document (handler=167), /canvas/-/fetch-latest, /canvas/-/load-data.",
+  "tested_by": "capture only"
+ },
+ {
+  "method": "files.docs.setNonOwnerEditability",
+  "params": {
+   "file": "F…",
+   "non_owner_editability": "?"
+  },
+  "works_with_browser_token": true,
+  "notes": "Returns ok even for an invalid value; effect not verified, not used.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "lists.create",
+  "params": {
+   "name": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Returns the list file with list_metadata.schema (primary column key `name`).",
+  "tested_by": "lists create"
+ },
+ {
+  "method": "lists.update",
+  "params": {
+   "id": "F…",
+   "name": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Also icon, description, todoMode per client code.",
+  "tested_by": "lists rename"
+ },
+ {
+  "method": "lists.columns.create",
+  "params": {
+   "list_id": "F…",
+   "name": "…",
+   "type": "text|number|date|user|checkbox|select|…",
+   "options": "{choices:[{value,label,color}]} for select"
+  },
+  "works_with_browser_token": true,
+  "notes": "Column id (Col…) differs from its key; cells use column_id.",
+  "tested_by": "lists create --column, lists add-column"
+ },
+ {
+  "method": "lists.columns.update",
+  "params": {
+   "list_id": "F…",
+   "key": "column key",
+   "name": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "`column_id` is rejected (column_key_or_id_required); send `key`.",
+  "tested_by": "lists rename-column"
+ },
+ {
+  "method": "lists.columns.delete",
+  "params": {
+   "list_id": "F…",
+   "key": "column key"
+  },
+  "works_with_browser_token": true,
+  "notes": "Same: `key`, not column_id.",
+  "tested_by": "lists delete-column"
+ },
+ {
+  "method": "lists.records.create",
+  "params": {
+   "list_id": "F…",
+   "initial_fields": [
+    {
+     "column_id": "Col…",
+     "rich_text": [
+      "rich_text block"
+     ]
+    }
+   ]
+  },
+  "works_with_browser_token": true,
+  "notes": "Typed fields: rich_text, number:[n], date:[YYYY-MM-DD], checkbox:bool, user:[U…], select:[value]. A plain `text` key is rejected.",
+  "tested_by": "lists add"
+ },
+ {
+  "method": "lists.cells.update",
+  "params": {
+   "list_id": "F…",
+   "cells": [
+    {
+     "row_id": "Rec…",
+     "column_id": "Col…",
+     "rich_text|number|date|checkbox|user|select": "…"
+    }
+   ]
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "lists update"
+ },
+ {
+  "method": "lists.records.list",
+  "params": {
+   "list_id": "F…",
+   "cursor": "…",
+   "archived": "bool"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "lists show"
+ },
+ {
+  "method": "lists.records.delete",
+  "params": {
+   "list_id": "F…",
+   "id": "Rec…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Single record per call (`record_ids` is not accepted).",
+  "tested_by": "lists delete-item"
+ },
+ {
+  "method": "lists.templates",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "probe"
+ },
+ {
+  "method": "reminders.add",
+  "params": {
+   "text": "…",
+   "time": "epoch"
+  },
+  "works_with_browser_token": true,
+  "notes": "Works, but creates a Saved item of type reminder that reminders.list returns as empty and reminders.delete can't find. Natural-language time ('in_1_hour') → cannot_parse.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "reminders.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Always empty for reminders made in the current client.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "saved.add",
+  "params": {
+   "item_type": "reminder",
+   "description": "rich_text blocks JSON",
+   "date_due": "epoch"
+  },
+  "works_with_browser_token": true,
+  "notes": "How the client makes reminders now. A plain-string description → description_invalid.",
+  "tested_by": "reminder add"
+ },
+ {
+  "method": "saved.list",
+  "params": {
+   "filter": "saved|completed|archived",
+   "limit": "<50",
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "limit must be < 50.",
+  "tested_by": "reminder list"
+ },
+ {
+  "method": "saved.update",
+  "params": {
+   "item_type": "reminder",
+   "item_id": "Sa…",
+   "mark": "completed|uncompleted",
+   "date_due": "epoch"
+  },
+  "works_with_browser_token": true,
+  "notes": "mark completes/reopens; date_due reschedules.",
+  "tested_by": "reminder complete, reminder snooze"
+ },
+ {
+  "method": "saved.delete",
+  "params": {
+   "item_type": "reminder",
+   "item_id": "Sa…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "reminder delete"
+ },
+ {
+  "method": "functions.workflows.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Workflows you own or collaborate on, with steps. AI Uplift returns none for Alejo.",
+  "tested_by": "workflow list"
+ },
+ {
+  "method": "functions.workflows.get",
+  "params": {
+   "workflow_id": "Wf…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Steps can be empty; slk falls back to the list's steps.",
+  "tested_by": "workflow show"
+ },
+ {
+  "method": "workflows.triggers.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Triggers you can run, with shortcut_url.",
+  "tested_by": "workflow list, run"
+ },
+ {
+  "method": "workflows.triggers.info",
+  "params": {
+   "trigger_id": "Ft…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "workflow run"
+ },
+ {
+  "method": "workflows.triggers.trip",
+  "params": {
+   "url": "https://slack.com/shortcuts/Ft…/…",
+   "client_token": "any unique string",
+   "context": {
+    "location": "slash_command",
+    "channel_id": "C…"
+   }
+  },
+  "works_with_browser_token": true,
+  "notes": "Runs a link trigger. location=message needs message_ts. Returns trigger_execution_id and function_execution_id.",
+  "tested_by": "workflow run"
+ },
+ {
+  "method": "workflows.activity.list",
+  "params": {
+   "workflow_id": "Wf…",
+   "limit": "n"
+  },
+  "works_with_browser_token": true,
+  "notes": "Run history (Wx… execution ids). Not in the client bundle; found by name.",
+  "tested_by": "workflow runs"
+ },
+ {
+  "method": "workflows.activity.get",
+  "params": {
+   "workflow_id": "Wf…",
+   "workflow_execution_id": "Wx…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Per-step status and outcome message templates.",
+  "tested_by": "workflow run-detail"
+ },
+ {
+  "method": "workflows.featured.list",
+  "params": {
+   "channel_ids": [
+    "C…"
+   ]
+  },
+  "works_with_browser_token": true,
+  "notes": "Workflows featured in a channel.",
+  "tested_by": "workflow list --channel"
+ },
+ {
+  "method": "workflows.templates.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "workflow templates"
+ },
+ {
+  "method": "workflows.createFromTemplate",
+  "params": {
+   "template_id": "Wt…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Works on the free sandbox.",
+  "tested_by": "workflow from-template"
+ },
+ {
+  "method": "functions.workflows.steps.update",
+  "params": {
+   "workflow_id": "Wf…",
+   "step": {
+    "id": "…",
+    "function_id": "…",
+    "inputs": {}
+   }
+  },
+  "works_with_browser_token": true,
+  "notes": "Used to set the template's channel before publishing.",
+  "tested_by": "sandbox setup"
+ },
+ {
+  "method": "functions.workflows.publish",
+  "params": {
+   "workflow_id": "Wf…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "workflow publish"
+ },
+ {
+  "method": "functions.workflows.unpublish",
+  "params": {
+   "workflow_id": "Wf…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Tested on the sandbox.",
+  "tested_by": "workflow unpublish"
+ },
+ {
+  "method": "functions.workflows.delete",
+  "params": {
+   "workflow_id": "Wf…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Tested on the sandbox.",
+  "tested_by": "workflow delete"
+ },
+ {
+  "method": "apps.activities.list",
+  "params": {
+   "app_id": "A…"
+  },
+  "works_with_browser_token": false,
+  "notes": "free_team_not_allowed on the sandbox.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "users.profile.get",
+  "params": {
+   "user": "U… optional"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "me, status, profile show"
+ },
+ {
+  "method": "users.profile.set",
+  "params": {
+   "profile": {
+    "status_text": "…",
+    "status_emoji": ":x:",
+    "status_expiration": "epoch"
+   }
+  },
+  "works_with_browser_token": true,
+  "notes": "Status and display_name/first/last/phone. Silently ignores fields whose write permission is UI-only (Title, Start date…): returns ok but doesn't change them.",
+  "tested_by": "status set/clear, profile set"
+ },
+ {
+  "method": "users.profile.getSections",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "GraphQL-shaped sections with elements (elementId Pe…, elementKey, type, permissions).",
+  "tested_by": "profile show"
+ },
+ {
+  "method": "users.profile.setSections",
+  "params": {
+   "user": "U…",
+   "section": "Ps…",
+   "elements": [
+    {
+     "element_id": "Pe…",
+     "text": {
+      "text": "…"
+     }
+    }
+   ]
+  },
+  "works_with_browser_token": true,
+  "notes": "How the client edits Title and other section fields. date:{date:YYYY-MM-DD}; null value clears. Without `section` → failed_to_set_sections.",
+  "tested_by": "profile set"
+ },
+ {
+  "method": "users.customStatus.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Recent and scheduled statuses.",
+  "tested_by": "status recent"
+ },
+ {
+  "method": "users.getPresence / users.setPresence",
+  "params": {
+   "presence": "auto|away"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "presence, me"
+ },
+ {
+  "method": "dnd.info",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "me, dnd show"
+ },
+ {
+  "method": "dnd.setSnooze",
+  "params": {
+   "num_minutes": "n"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "dnd snooze"
+ },
+ {
+  "method": "dnd.endSnooze",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "dnd end"
+ },
+ {
+  "method": "dnd.endDnd",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Tested on the sandbox.",
+  "tested_by": "dnd end --schedule-too"
+ },
+ {
+  "method": "users.prefs.get",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "626 prefs on the sandbox; all_notifications_prefs is a JSON string.",
+  "tested_by": "prefs get, dnd show"
+ },
+ {
+  "method": "users.prefs.set",
+  "params": {
+   "name": "…",
+   "value": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "dnd_enabled, dnd_start_hour, dnd_end_hour, dnd_days (every_day|weekdays). name=all_notifications_prefs → no_perms.",
+  "tested_by": "prefs set, dnd schedule"
+ },
+ {
+  "method": "users.prefs.setNotifications",
+  "params": {
+   "global": "true|false",
+   "name": "global_desktop|global_mobile|global_keywords (global) or desktop|mobile|muted (channel)",
+   "value": "…",
+   "channel_id": "C… when global=false"
+  },
+  "works_with_browser_token": true,
+  "notes": "everything/nothing and keywords work; 'mentions' (and 'mention', 'default') → internal_error from this route. Returns all_notifications_prefs.",
+  "tested_by": "prefs notifications"
+ },
+ {
+  "method": "users.setPhoto",
+  "params": {
+   "image": "multipart file"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "profile photo"
+ },
+ {
+  "method": "users.deletePhoto",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "profile photo --remove"
+ },
+ {
+  "method": "team.profile.get",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Workspace profile fields (Xf… ids).",
+  "tested_by": "probe"
+ },
+ {
+  "method": "usergroups.list",
+  "params": {
+   "include_disabled": true,
+   "include_count": true,
+   "include_users": true
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "usergroup list/show"
+ },
+ {
+  "method": "usergroups.create",
+  "params": {
+   "name": "…",
+   "handle": "…",
+   "description": "…",
+   "channels": "C…,C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Works on the free sandbox.",
+  "tested_by": "usergroup create"
+ },
+ {
+  "method": "usergroups.update",
+  "params": {
+   "usergroup": "S…",
+   "name": "…",
+   "handle": "…",
+   "description": "…",
+   "channels": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "usergroup update"
+ },
+ {
+  "method": "usergroups.users.list",
+  "params": {
+   "usergroup": "S…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "usergroup members"
+ },
+ {
+  "method": "usergroups.users.update",
+  "params": {
+   "usergroup": "S…",
+   "users": "U…,U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Replaces the member list; must keep ≥1 member.",
+  "tested_by": "usergroup add/remove/set-members"
+ },
+ {
+  "method": "usergroups.disable",
+  "params": {
+   "usergroup": "S…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "usergroup disable"
+ },
+ {
+  "method": "usergroups.enable",
+  "params": {
+   "usergroup": "S…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "usergroup enable"
+ },
+ {
+  "method": "emoji.adminList",
+  "params": {
+   "page": "n",
+   "count": "≤500",
+   "query": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Custom emoji with creator and date.",
+  "tested_by": "emoji list"
+ },
+ {
+  "method": "emoji.add",
+  "params": {
+   "name": "…",
+   "mode": "data",
+   "image": "multipart file"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "emoji add"
+ },
+ {
+  "method": "emoji.add",
+  "params": {
+   "name": "…",
+   "mode": "alias",
+   "alias_for": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "emoji alias"
+ },
+ {
+  "method": "emoji.remove",
+  "params": {
+   "name": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "emoji remove"
+ },
+ {
+  "method": "users.admin.inviteBulk",
+  "params": {
+   "invites": [
+    {
+     "email": "…",
+     "type": "regular|restricted|ultra_restricted",
+     "mode": "manual"
+    }
+   ],
+   "channels": "C…,C…",
+   "custom_message": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "On the free sandbox a guest type silently becomes a full-member invite.",
+  "tested_by": "admin invite"
+ },
+ {
+  "method": "users.admin.invite",
+  "params": {
+   "email": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Legacy single invite; restricted=true → requires_channel even with channels.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "users.admin.fetchInvitesHistory",
+  "params": {
+   "type": "pending|accepted"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin invites"
+ },
+ {
+  "method": "users.admin.revokeInvitation",
+  "params": {
+   "invite_id": "numeric id from fetchInvitesHistory"
+  },
+  "works_with_browser_token": true,
+  "notes": "Leaves a deactivated placeholder user for the email.",
+  "tested_by": "admin revoke-invite"
+ },
+ {
+  "method": "users.admin.resendInvitation",
+  "params": {
+   "invite_id": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "sent_recently right after sending.",
+  "tested_by": "admin resend-invite"
+ },
+ {
+  "method": "users.admin.setRegular",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Reactivates a deactivated account / makes an admin a member.",
+  "tested_by": "admin reactivate, admin role member"
+ },
+ {
+  "method": "users.admin.setAdmin",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin role admin"
+ },
+ {
+  "method": "users.admin.setInactive",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin deactivate"
+ },
+ {
+  "method": "users.admin.setOwner",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": null,
+  "notes": "Required fields probed only.",
+  "tested_by": "admin role owner (not live-tested)"
+ },
+ {
+  "method": "users.admin.setRestricted",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": null,
+  "notes": "Paid plans; not live-tested.",
+  "tested_by": "admin role guest"
+ },
+ {
+  "method": "users.admin.setUltraRestricted",
+  "params": {
+   "user": "U…",
+   "channel": "C…"
+  },
+  "works_with_browser_token": null,
+  "notes": "Paid plans; not live-tested.",
+  "tested_by": "admin role single-channel-guest"
+ },
+ {
+  "method": "team.info",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "No plan field.",
+  "tested_by": "admin info"
+ },
+ {
+  "method": "team.counts",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin info"
+ },
+ {
+  "method": "team.admins.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin info"
+ },
+ {
+  "method": "team.prefs.get",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Workspace settings, incl. who_can_* channel management settings.",
+  "tested_by": "admin settings"
+ },
+ {
+  "method": "team.prefs.set",
+  "params": {
+   "name": "…",
+   "value": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Tested on the sandbox (who_can_post_general).",
+  "tested_by": "admin set"
+ },
+ {
+  "method": "team.accessLogs",
+  "params": {
+   "count": "n"
+  },
+  "works_with_browser_token": true,
+  "notes": "Works on free plans.",
+  "tested_by": "admin access-logs"
+ },
+ {
+  "method": "team.billableInfo / team.integrationLogs / admin.teams.settings.info",
+  "params": {},
+  "works_with_browser_token": false,
+  "notes": "not_allowed_token_type.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "admin.apps.installed.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin apps"
+ },
+ {
+  "method": "admin.analytics.channels.modal",
+  "params": {
+   "channel_id": "C…"
+  },
+  "works_with_browser_token": null,
+  "notes": "restricted_plan_level on the free sandbox; not tried on AI Uplift.",
+  "tested_by": "admin analytics"
+ },
+ {
+  "method": "admin.conversations.getConversationPrefs",
+  "params": {
+   "channel_id": "C…"
+  },
+  "works_with_browser_token": false,
+  "notes": "channel_not_found for every channel tried (likely Enterprise Grid only).",
+  "tested_by": "probe"
+ },
+ {
+  "method": "connectInvites.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "Incoming and outgoing Slack Connect invitations.",
+  "tested_by": "admin connect invites"
+ },
+ {
+  "method": "team.connectedOrgs.list",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "admin connect orgs"
+ },
+ {
+  "method": "conversations.acceptSharedInvite",
+  "params": {
+   "invite_id": "I…",
+   "channel_name": "…",
+   "is_private": "bool",
+   "free_trial_accepted": true
+  },
+  "works_with_browser_token": null,
+  "notes": "Params from client code; invite_not_found for a fake id. No incoming invite to test.",
+  "tested_by": "admin connect accept (not live-tested)"
+ },
+ {
+  "method": "conversations.ignoreInvite",
+  "params": {
+   "invite_id": "I…"
+  },
+  "works_with_browser_token": null,
+  "notes": "missing_argument with invite_id alone: the real parameter is unknown.",
+  "tested_by": "admin connect decline (not live-tested, likely wrong)"
+ },
+ {
+  "method": "users.admin.fetchTeamUsers",
+  "params": {
+   "query": "…"
+  },
+  "works_with_browser_token": false,
+  "notes": "search_error with an empty query; users.list used instead.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "team.stats.export",
+  "params": {
+   "type": "…",
+   "offline": "…"
+  },
+  "works_with_browser_token": false,
+  "notes": "invalid_type for the values tried; no export command.",
+  "tested_by": "probe"
+ },
+ {
+  "method": "ai.alpha.summarize.channelUnreads",
+  "params": {
+   "channel": "C…",
+   "channel_summary_type": "unreads|day|week|all"
+  },
+  "works_with_browser_token": true,
+  "notes": "Returns summary.id; the text arrives over the websocket as ai_summary_tokens_added then ai_summary_completed (error no_messages_found if nothing to summarize). Works on the free sandbox.",
+  "tested_by": "ai summarize"
+ },
+ {
+  "method": "ai.alpha.summarize.thread",
+  "params": {
+   "channel": "C…",
+   "thread_ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "Same async delivery. Citations are link elements with text [n].",
+  "tested_by": "ai thread"
+ },
+ {
+  "method": "search.modules.ai",
+  "params": {
+   "query": "…",
+   "search_session_id": "any string"
+  },
+  "works_with_browser_token": true,
+  "notes": "Search answers. Returns search_summary_id + trigger_decision; NO_TRIGGER_* means no answer. On AI Uplift answers are sampled (feature_usage_updated slack_ai_search:access, usage_remaining 0 after this test).",
+  "tested_by": "ai ask"
+ },
+ {
+  "method": "ai.alpha.digest.list",
+  "params": {},
+  "works_with_browser_token": false,
+  "notes": "access_denied on the sandbox.",
+  "tested_by": "probe"
+ }
+]
