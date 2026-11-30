@@ -1,6 +1,7 @@
 """Live events through the web client's websocket (client.getWebSocketURL -> wss-primary.slack.com with the
 same query the web client builds), printed as they arrive. Stdlib-only websocket client."""
 import base64, json, os, socket, ssl, struct, sys, time, urllib.parse
+from ..auth import cookie_header as _cookie_header
 from ..resolve import Resolver
 from .read import parser, local, chan_name, text, author, who
 
@@ -118,7 +119,7 @@ def socket_url(c):
 
 
 def connect(c):
-    return WS(socket_url(c), {"Origin": "https://app.slack.com", "Cookie": f"d={c.session['d']}",
+    return WS(socket_url(c), {"Origin": "https://app.slack.com", "Cookie": _cookie_header(c.session),
                               "User-Agent": c.session.get("user_agent", "Mozilla/5.0")})
 
 

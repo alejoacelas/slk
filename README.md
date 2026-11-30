@@ -90,7 +90,8 @@ Copy the `token` value (5) without its quotes. It starts with `xoxc-`.
 
 **2. The cookie.** Still in **Application** (1), go to **Cookies** >
 **https://app.slack.com** (2) and click the row named `d` (3). Copy its value. It starts
-with `xoxd-`.
+with `xoxd-`. If there is also a row named `dbd`, copy that value too: newer sign-ins need
+both, and Slack answers HTTP 403 without it.
 
 ![DevTools: Application, Cookies, the d cookie](docs/img/auth-paste-cookie.png)
 
@@ -100,6 +101,7 @@ with `xoxd-`.
 $ slk auth paste
 xoxc token (input hidden):
 d cookie (input hidden):
+dbd cookie, if your browser has one (input hidden, Enter to skip):
 {
  "T0CN1G56NUE": {
   "name": "Alejo sandbox",
@@ -401,7 +403,7 @@ prompt can make it post.
 ## How it works
 
 When you sign in to Slack in a browser, Slack gives the page two things: a session token
-that starts with `xoxc-`, one per workspace, and a cookie named `d`. The web app sends both
+that starts with `xoxc-`, one per workspace, and a cookie named `d` (plus `dbd` on newer sign-ins). The web app sends both
 with every request. slk saves them at sign-in and sends them the same way, to the same
 methods, so Slack treats it as the web app.
 

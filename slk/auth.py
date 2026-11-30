@@ -47,11 +47,11 @@ def refresh_agent_chrome(team_hint: str = "") -> dict:
         teams = json.loads(teams) if isinstance(teams, str) else teams
         cookies = json.loads(_chrome("--json", "cookies"))
         cookies = cookies.get("data", {}).get("cookies", cookies) if isinstance(cookies, dict) else cookies
-        d = next(c["value"] for c in cookies if c["name"] == "d" and c["domain"].endswith("slack.com"))
+        jar = _jar(cookies)
         ua = json.loads(_chrome("eval", "navigator.userAgent"))
     finally:
         _chrome("tab", "close")
-    session = {"d": d, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
+    session = {"d": jar["d"], "cookies": jar, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
     save(session)
     return _summary(session)
 
@@ -84,6 +84,32 @@ def _first_page(chrome):
             s = chrome.send("Target.attachToTarget", {"targetId": t["targetId"], "flatten": True})["sessionId"]
             return Page(chrome, t["targetId"], s)
     return chrome.new_page()
+
+
+# Slack's session cookies. `d` is the session; newer sign-ins also need `dbd` (Slack answers HTTP 403 without it)
+# and set `d-s`. Send every one the browser has.
+SESSION_COOKIES = ("d", "d-s", "dbd")
+
+
+def cookie_header(session: dict) -> str:
+    jar = session.get("cookies") or {"d": session["d"]}
+    return "; ".join(f"{k}={v}" for k, v in jar.items() if v)
+
+
+def browser_cookies(session: dict, days: int = 365) -> list:
+    """The session's cookies in the shape CDP's Storage.setCookies takes."""
+    jar = session.get("cookies") or {"d": session["d"]}
+    return [{"name": k, "value": v, "domain": ".slack.com", "path": "/", "secure": True, "httpOnly": True,
+             "sameSite": "Lax", "expires": time.time() + 86400 * days} for k, v in jar.items() if v]
+
+
+def _jar(cookies: list) -> dict:
+    return {c["name"]: c["value"] for c in cookies
+            if c["name"] in SESSION_COOKIES and c["domain"].endswith("slack.com") and c["value"]}
+
+
+def _session_cookies(chrome) -> dict:
+    return _jar(chrome.send("Storage.getCookies").get("cookies", []))
 
 
 def _d_cookie(chrome) -> str | None:
@@ -146,7 +172,7 @@ def _wait_signed_in(chrome, want: str = "", timeout: float = 600, settle: float 
             if key != last:
                 last, stable_since = key, time.time()
             elif time.time() - stable_since >= settle:
-                return d, teams, w
+                return _session_cookies(chrome), teams, w
         else:
             last = None
             if open_client and d and loaded is None:
@@ -167,8 +193,8 @@ def _matches(team: dict, want: str) -> bool:
         or host.split(".")[0] == team.get("domain")
 
 
-def _finish(d: str, teams: dict, ua: str) -> dict:
-    session = {"d": d, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
+def _finish(jar: dict, teams: dict, ua: str) -> dict:
+    session = {"d": jar["d"], "cookies": jar, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
     bad = [t for t in teams if not _works(session, t)]
     if len(bad) == len(teams):
         raise SystemExit("Signed in, but Slack rejected every token (auth.test failed); try `slk auth login` again.")
@@ -179,13 +205,99 @@ def _finish(d: str, teams: dict, ua: str) -> dict:
     return _summary(session)
 
 
+def _d_cookie_on_disk() -> bool:
+    """True once the profile's cookie database holds Slack's d cookie (names are stored in clear text)."""
+    import shutil, sqlite3, tempfile
+    db = PROFILE / "Default" / "Cookies"
+    if not db.exists():
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        for suffix in ("", "-wal", "-journal"):
+            if (db.parent / (db.name + suffix)).exists():
+                shutil.copy(db.parent / (db.name + suffix), Path(tmp) / ("Cookies" + suffix))
+        try:
+            con = sqlite3.connect(Path(tmp) / "Cookies")
+            n = con.execute("select count(*) from cookies where name='d' and host_key like '%slack.com'").fetchone()[0]
+            con.close()
+            return n > 0
+        except sqlite3.Error:
+            return False
+
+
 def login(workspace: str = "", keep_open: bool = False, timeout: float = 600, seed_from_session: bool = False) -> dict:
+    """Sign in through a plain Chrome window, then read the session headlessly.
+
+    The window is an ordinary Chrome with no remote control attached: Google (and some SSO providers) refuse to
+    sign in inside a browser driven over the DevTools protocol, which breaks "Sign in with Google" on Slack.
+    slk watches the profile's cookie file for Slack's d cookie, closes the window, and reads the tokens the
+    same way `slk auth refresh` does."""
+    if seed_from_session:
+        return _login_cdp(workspace, keep_open, timeout, seed_from_session)
+    import signal, subprocess
+    from .media.cdp import find_chrome
+    if _profile_in_use():
+        raise SystemExit(f"slk's Chrome profile is open in another window ({PROFILE}); close that window first.")
+    PROFILE.mkdir(parents=True, exist_ok=True)
+    os.chmod(PROFILE, 0o700)
+    url = SIGNIN
+    if workspace:
+        url = (workspace if "//" in workspace else "https://" + workspace).rstrip("/")
+        url = url if "." in urllib.parse.urlparse(url).hostname else url + ".slack.com"
+        url += "/signin" if urllib.parse.urlparse(url).path in ("", "/") else ""
+    had_cookie = _d_cookie_on_disk()
+    if had_cookie and not workspace and not keep_open:
+        print("slk's Chrome profile is already signed in; reading the session. To add another workspace:\n"
+              "  slk auth login --workspace NAME.slack.com", file=sys.stderr)
+        return refresh_profile()
+    proc = subprocess.Popen([find_chrome(), f"--user-data-dir={PROFILE}", "--use-mock-keychain", "--no-first-run",
+                             "--no-default-browser-check", "--window-size=1200,900", url],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("Sign in to Slack in the Chrome window that just opened. If Slack offers to open the desktop app,\n"
+          "choose to use Slack in your browser. slk closes the window by itself once you're signed in\n"
+          "(this can take up to 30 seconds after Slack loads). Run `slk auth login` again to add more workspaces.",
+          file=sys.stderr)
+    if had_cookie:
+        print("This profile was already signed in: when you're done, quit that Chrome (Cmd+Q / close all windows).",
+              file=sys.stderr)
+    end = time.time() + timeout
+    try:
+        while time.time() < end:
+            if proc.poll() is not None and not _d_cookie_on_disk():
+                raise SystemExit("The Chrome window was closed before sign-in finished.")
+            if _d_cookie_on_disk() and (not had_cookie or proc.poll() is not None or keep_open):
+                break
+            if had_cookie and not keep_open:
+                # Already signed in before: wait for the user to add a workspace and close the window.
+                if proc.poll() is not None:
+                    break
+            time.sleep(2)
+        else:
+            raise SystemExit(f"Not signed in after {int(timeout)}s; run `slk auth login` again.")
+        if keep_open:
+            proc.wait()
+        else:
+            time.sleep(5)   # let Slack finish loading and Chrome write its cookie store
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    for _ in range(10):   # Chrome releases the profile lock a moment after exiting
+        if not _profile_in_use():
+            break
+        time.sleep(0.5)
+    return refresh_profile()
+
+
+def _login_cdp(workspace: str = "", keep_open: bool = False, timeout: float = 600, seed_from_session: bool = False) -> dict:
     """Open a visible Chrome on slk's profile at the Slack sign-in page and save the session once signed in."""
     seed = load() if seed_from_session else None   # testing only: start with an existing session's cookie
     chrome = _open_profile(headless=False)
     try:
         if seed:
-            _set_d(chrome, seed["d"])
+            chrome.send("Storage.setCookies", {"cookies": browser_cookies(seed)})
         url = SIGNIN
         if workspace:
             url = (workspace if "//" in workspace else "https://" + workspace).rstrip("/")
@@ -246,6 +358,8 @@ def paste() -> dict:
     """Prompt for a token and the d cookie (hidden input), check them with auth.test, and save."""
     token = getpass.getpass("xoxc token (input hidden): ").strip()
     d = getpass.getpass("d cookie (input hidden): ").strip()
+    dbd = getpass.getpass("dbd cookie, if your browser has one (input hidden, Enter to skip): ").strip()
+    dbd = dbd[4:] if dbd.startswith("dbd=") else dbd
     if not token.startswith("xoxc-"):
         raise SystemExit("That token does not start with xoxc-; copy the `token` value from localConfig_v2.")
     if d.startswith("d="):
@@ -255,18 +369,22 @@ def paste() -> dict:
     if "%" not in d:   # DevTools can show the cookie decoded; Slack expects it URL-encoded
         d = urllib.parse.quote(d, safe="")
     from .client import Client, SlackError
-    probe = Client("_", session={"d": d, "user_agent": PASTE_UA, "teams": {"_": {"token": token, "domain": "", "name": "?"}}})
+    jar = {"d": d, **({"dbd": dbd} if dbd else {})}
+    probe = Client("_", session={"d": d, "cookies": jar, "user_agent": PASTE_UA,
+                                 "teams": {"_": {"token": token, "domain": "", "name": "?"}}})
     probe.base = "https://slack.com/api/"   # the workspace is unknown until auth.test answers
     try:
         t = probe.call("auth.test")
     except SlackError as e:
-        raise SystemExit(f"Slack rejected the token and cookie ({e.payload.get('error')}); copy both again.")
+        hint = " If your browser has a cookie named dbd, paste it too." if not dbd else ""
+        raise SystemExit(f"Slack rejected the token and cookie ({e.payload.get('error')}); copy them again.{hint}")
     team = {"token": token, "name": t.get("team"), "url": t.get("url"),
             "domain": urllib.parse.urlparse(t.get("url") or "").hostname.split(".")[0],
             "user_id": t.get("user_id"), "enterprise_id": t.get("enterprise_id")}
     session = load(missing_ok=True) or {}
     if session.get("d") != d:   # tokens belong to one cookie; a new cookie starts a new session
         session = {"d": d, "user_agent": PASTE_UA, "teams": {}}
+    session["cookies"] = jar
     session["teams"][t["team_id"]] = team
     session["refreshed"] = int(time.time())
     save(session)

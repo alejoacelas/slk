@@ -1,6 +1,7 @@
 """Reading: history, thread, message, permalink. Also the shared helpers the other everyday modules use
 (time parsing, message rendering, permalink parsing, the edge API)."""
 import argparse, html, json, re, time, urllib.request
+from ..auth import cookie_header as _cookie_header
 from datetime import datetime, timedelta
 from ..resolve import Resolver
 
@@ -25,7 +26,7 @@ def edge(client, path, **body):
     """POST the web client's edge API (edgeapi.slack.com/cache/<team>/<path>): JSON body with the token."""
     body = {"token": client.team["token"], **body}
     req = urllib.request.Request(EDGE.format(team=client.team_id, path=path), data=json.dumps(body).encode(), headers={
-        "Cookie": f"d={client.session['d']}", "Content-Type": "text/plain;charset=UTF-8",
+        "Cookie": _cookie_header(client.session), "Content-Type": "text/plain;charset=UTF-8",
         "User-Agent": client.session.get("user_agent", "Mozilla/5.0"), "Origin": "https://app.slack.com"})
     with urllib.request.urlopen(req, timeout=60) as r:
         out = json.loads(r.read())

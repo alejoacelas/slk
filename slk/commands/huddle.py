@@ -5,6 +5,7 @@ Control (list, info, history, invite, thread, notes) is plain API calls. Media n
 other media commands talk to that session until `huddle leave`.
 """
 import json, os, re, subprocess, sys, time, urllib.request
+from ..auth import cookie_header as _cookie_header
 from pathlib import Path
 from ..client import SlackError
 from ..media import daemon as hd
@@ -19,7 +20,7 @@ def edge(client, path: str, **body) -> dict:
     req = urllib.request.Request(
         f"https://edgeapi.slack.com/cache/{client.team_id}/{path}",
         data=json.dumps({"token": client.team["token"], **body}).encode(),
-        headers={"Cookie": f"d={client.session['d']}", "Content-Type": "text/plain;charset=UTF-8",
+        headers={"Cookie": _cookie_header(client.session), "Content-Type": "text/plain;charset=UTF-8",
                  "Origin": "https://app.slack.com", "User-Agent": client.session.get("user_agent", "Mozilla/5.0")})
     with urllib.request.urlopen(req, timeout=30) as r:
         out = json.loads(r.read())

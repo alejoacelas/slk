@@ -1,5 +1,6 @@
 """Files: upload (getUploadURLExternal + completeUploadExternal, as the web client), download, list, info, delete."""
 import mimetypes, os, sys, urllib.error, urllib.request
+from ..auth import cookie_header as _cookie_header
 from ..resolve import Resolver
 from .read import parser, local, parse_permalink
 
@@ -44,7 +45,7 @@ def upload_files(c, channel, paths, message=None, thread_ts=None, title=None, na
         u = c.call("files.getUploadURLExternal", filename=fname, length=len(data))
         ctype = mimetypes.guess_type(fname)[0] or "application/octet-stream"
         req = urllib.request.Request(u["upload_url"], data=data, method="POST", headers={
-            "Content-Type": ctype, "Cookie": f"d={c.session['d']}", "User-Agent": c.session.get("user_agent", "Mozilla/5.0")})
+            "Content-Type": ctype, "Cookie": _cookie_header(c.session), "User-Agent": c.session.get("user_agent", "Mozilla/5.0")})
         with urllib.request.urlopen(req, timeout=300) as r:
             if r.status != 200:
                 raise SystemExit(f"upload of {fname} failed: HTTP {r.status}")

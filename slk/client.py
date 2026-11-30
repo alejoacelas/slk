@@ -1,5 +1,6 @@
 """Call any Slack web-client API method with the browser session (xoxc token + d cookie)."""
 import json, os, time, urllib.error, urllib.parse, urllib.request, uuid
+from .auth import cookie_header as _cookie_header
 from . import auth
 
 API = "https://{domain}.slack.com/api/"
@@ -45,7 +46,7 @@ class Client:
         else:
             body, ctype = urllib.parse.urlencode(fields).encode(), "application/x-www-form-urlencoded"
         req = urllib.request.Request(self.base + method, data=body, headers={
-            "Cookie": f"d={self.session['d']}", "User-Agent": self.session.get("user_agent", "Mozilla/5.0"),
+            "Cookie": _cookie_header(self.session), "User-Agent": self.session.get("user_agent", "Mozilla/5.0"),
             "Content-Type": ctype, "Origin": "https://app.slack.com"})
         t0 = time.time()
         for attempt in range(4):
@@ -87,7 +88,7 @@ class Client:
 
     def get(self, url: str) -> bytes:
         """Download a private Slack URL (files, avatars) with the session cookie."""
-        req = urllib.request.Request(url, headers={"Cookie": f"d={self.session['d']}",
+        req = urllib.request.Request(url, headers={"Cookie": _cookie_header(self.session),
                                                    "Authorization": f"Bearer {self.team['token']}",
                                                    "User-Agent": self.session.get("user_agent", "Mozilla/5.0")})
         with urllib.request.urlopen(req, timeout=120) as r:

@@ -19,9 +19,8 @@ def start(profile: str | Path, headless: bool = True, log_path: str | None = Non
     os.makedirs(profile, mode=0o700)
     chrome = Chrome(str(profile), headless=headless, log_path=log_path, args=[
         *BASE_ARGS, *([f"--user-agent={s['user_agent']}"] if s.get("user_agent") else []), *args])
-    chrome.send("Storage.setCookies", {"cookies": [{
-        "name": "d", "value": s["d"], "domain": ".slack.com", "path": "/", "secure": True, "httpOnly": True,
-        "sameSite": "Lax", "expires": time.time() + 86400 * 30}]})
+    from .auth import browser_cookies
+    chrome.send("Storage.setCookies", {"cookies": browser_cookies(s, days=30)})
     return chrome
 
 
