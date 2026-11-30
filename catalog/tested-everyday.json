@@ -1,0 +1,733 @@
+[
+ {
+  "method": "conversations.history",
+  "params": {
+   "channel": "C…",
+   "limit": "≤200",
+   "cursor": "…",
+   "oldest": "ts",
+   "latest": "ts",
+   "inclusive": "true"
+  },
+  "works_with_browser_token": true,
+  "notes": "With only `oldest`, Slack returns the OLDEST window after it; send `latest` too to get the newest N in range. Paginates via response_metadata.next_cursor + has_more.",
+  "tested_by": "history"
+ },
+ {
+  "method": "conversations.replies",
+  "params": {
+   "channel": "C…",
+   "ts": "thread ts",
+   "limit": 200,
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "All replies; first item is the parent.",
+  "tested_by": "thread"
+ },
+ {
+  "method": "messages.list",
+  "params": {
+   "message_ids": "[{\"channel\":\"C…\",\"timestamps\":[\"ts\",…]}]",
+   "org_wide_aware": "true"
+  },
+  "works_with_browser_token": true,
+  "notes": "Web-client internal. Fetches any messages by id in bulk, thread replies included; returns {messages:{C…:[…]}}. Used for message, activity, mentions, later.",
+  "tested_by": "message"
+ },
+ {
+  "method": "chat.getPermalink",
+  "params": {
+   "channel": "C…",
+   "message_ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "permalink"
+ },
+ {
+  "method": "search.messages",
+  "params": {
+   "query": "text with Slack modifiers",
+   "count": "≤100",
+   "page": "1..100",
+   "sort": "timestamp|score",
+   "sort_dir": "asc|desc",
+   "highlight": "false"
+  },
+  "works_with_browser_token": true,
+  "notes": "Paged past 100 by page; tested 230 results with no duplicates. Stop words like 'the' alone return 0.",
+  "tested_by": "search"
+ },
+ {
+  "method": "search.files",
+  "params": {
+   "query": "…",
+   "count": "≤100",
+   "page": "n",
+   "sort": "timestamp",
+   "sort_dir": "desc"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "search files"
+ },
+ {
+  "method": "edge:users/search",
+  "params": {
+   "query": "name or email",
+   "count": 30,
+   "fuzz": 1,
+   "include_profile_only_users": true,
+   "search_email": true,
+   "enable_workspace_ranking": true,
+   "default_workspace": "T…"
+  },
+  "works_with_browser_token": true,
+  "notes": "POST https://edgeapi.slack.com/cache/<team>/users/search, body is JSON (token inside) sent as text/plain with the d cookie. Finds Slack Connect people too. Captured from the web client's quick switcher. Also the route for email lookup (users.lookupByEmail refuses xoxc).",
+  "tested_by": "search people; lookup email"
+ },
+ {
+  "method": "edge:channels/search",
+  "params": {
+   "query": "…",
+   "count": 30,
+   "fuzz": 1,
+   "check_membership": true,
+   "include_record_channels": true,
+   "default_workspace": "T…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Edge API (same transport as users/search). Returns results + member_channels.",
+  "tested_by": "search channels"
+ },
+ {
+  "method": "edge:users/list",
+  "params": {
+   "count": 100,
+   "filter": "external",
+   "include_profile_only_users": true,
+   "marker": "next_marker"
+  },
+  "works_with_browser_token": true,
+  "notes": "Edge API. filter=external lists Slack Connect people (users.list leaves them out); pages with next_marker. Unknown filter values return 'invalid filter'.",
+  "tested_by": "users list --external"
+ },
+ {
+  "method": "edge:users/info",
+  "params": {
+   "updated_ids": {
+    "U…": 0
+   },
+   "check_interaction": true,
+   "include_profile_only_users": true
+  },
+  "works_with_browser_token": true,
+  "notes": "Edge API; works for external users. Probed, not used by a command.",
+  "tested_by": "(probe)"
+ },
+ {
+  "method": "client.counts",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "channels/mpims/ims with has_unreads, last_read, latest, mention_count; threads.has_unreads; activity_v2 counts.",
+  "tested_by": "unreads"
+ },
+ {
+  "method": "activity.feed",
+  "params": {
+   "mode": "chrono_v1 (required)",
+   "types": "comma list, e.g. at_user,at_user_group,at_channel,at_everyone,keyword,thread_v2,message_reaction,dm,channel,bot_dm_bundle,…",
+   "limit": 20,
+   "unread_only": "false",
+   "archive_only": "false",
+   "priority_only": "false",
+   "is_activity_inbox": "true",
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "slack-pp-cli's invalid_arguments was the missing `mode` param ('[ERROR] missing required field: mode'). Params captured from the web client's Activity tab.",
+  "tested_by": "activity; mentions"
+ },
+ {
+  "method": "subscriptions.thread.getView",
+  "params": {
+   "limit": 10
+  },
+  "works_with_browser_token": true,
+  "notes": "Threads view: root_msg + unread_replies per thread, total_unread_replies, has_more, max_ts.",
+  "tested_by": "threads"
+ },
+ {
+  "method": "subscriptions.thread.getTimestamps",
+  "params": {
+   "mode": "all_subscriptions",
+   "limit": 8,
+   "priority_mode": "all",
+   "fetch_threads_state": "false"
+  },
+  "works_with_browser_token": true,
+  "notes": "What the web client calls for the Threads sidebar; not used by a command.",
+  "tested_by": "(capture)"
+ },
+ {
+  "method": "subscriptions.thread.mark",
+  "params": {
+   "channel": "C…",
+   "thread_ts": "ts",
+   "ts": "reply ts",
+   "read": "1|0"
+  },
+  "works_with_browser_token": true,
+  "notes": "Marks a thread read up to a reply.",
+  "tested_by": "mark"
+ },
+ {
+  "method": "conversations.mark",
+  "params": {
+   "channel": "C…",
+   "ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "Read marker; ts just before a message makes it unread.",
+  "tested_by": "mark"
+ },
+ {
+  "method": "saved.list",
+  "params": {
+   "limit": 15,
+   "filter": "saved|completed|archived|saved_with_archived|todo…",
+   "include_tombstones": "true",
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Later/saved items with state, todo_state, date_due.",
+  "tested_by": "later list"
+ },
+ {
+  "method": "saved.add",
+  "params": {
+   "item_type": "message",
+   "item_id": "C…",
+   "ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "Idempotent: re-adding returns ok.",
+  "tested_by": "later add; remind-me"
+ },
+ {
+  "method": "saved.update",
+  "params": {
+   "item_type": "message",
+   "item_id": "C…",
+   "ts": "ts",
+   "mark": "completed|uncompleted",
+   "date_due": "epoch"
+  },
+  "works_with_browser_token": true,
+  "notes": "mark=completed completes; date_due sets the reminder ('Remind me about this').",
+  "tested_by": "later complete; remind-me"
+ },
+ {
+  "method": "saved.delete",
+  "params": {
+   "item_type": "message",
+   "item_id": "C…",
+   "ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "later remove"
+ },
+ {
+  "method": "drafts.list",
+  "params": {
+   "is_active": "true",
+   "limit": 25,
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Includes scheduled drafts (date_scheduled set).",
+  "tested_by": "drafts; scheduled"
+ },
+ {
+  "method": "drafts.create",
+  "params": {
+   "blocks": "rich_text blocks",
+   "client_msg_id": "uuid",
+   "attachments": "[]",
+   "destinations": "[{\"channel_id\":\"C…\",\"thread_ts?\":\"ts\",\"broadcast?\":True}]",
+   "file_ids": "[]",
+   "is_from_composer": "true when scheduled",
+   "date_scheduled": "epoch (optional)"
+  },
+  "works_with_browser_token": true,
+  "notes": "With date_scheduled this IS how the web client schedules messages (_x_reason=schedule-draft). Create a NEW draft with the time: drafts.update adding date_scheduled to an existing draft returns scheduled_draft_cannot_be_attached (reproduced). Live-verified: a draft scheduled 2 minutes out was posted on time and left the list.",
+  "tested_by": "drafts create; schedule"
+ },
+ {
+  "method": "drafts.delete",
+  "params": {
+   "draft_id": "Dr…",
+   "client_last_updated_ts": "draft.last_updated_ts × 1000 (ms, e.g. 1796059576098.8381)",
+   "skip_file_deletion": "false"
+  },
+  "works_with_browser_token": true,
+  "notes": "draft_delete_invalid happens without client_last_updated_ts in milliseconds; captured from the web client deleting a scheduled message.",
+  "tested_by": "drafts delete; scheduled cancel"
+ },
+ {
+  "method": "chat.scheduleMessage",
+  "params": {
+   "channel": "C…",
+   "post_at": "epoch",
+   "text": "…"
+  },
+  "works_with_browser_token": false,
+  "notes": "not_allowed_token_type for xoxc (as reported); use drafts.create with date_scheduled.",
+  "tested_by": "schedule (not used)"
+ },
+ {
+  "method": "chat.postMessage",
+  "params": {
+   "channel": "C…",
+   "text": "mrkdwn",
+   "thread_ts": "ts",
+   "reply_broadcast": "true",
+   "blocks": "[…]",
+   "unfurl_links": "false"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "post"
+ },
+ {
+  "method": "chat.update",
+  "params": {
+   "channel": "C…",
+   "ts": "ts",
+   "text": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "edit"
+ },
+ {
+  "method": "chat.delete",
+  "params": {
+   "channel": "C…",
+   "ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "delete"
+ },
+ {
+  "method": "reactions.add",
+  "params": {
+   "channel": "C…",
+   "timestamp": "ts",
+   "name": "emoji"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "react"
+ },
+ {
+  "method": "reactions.remove",
+  "params": {
+   "channel": "C…",
+   "timestamp": "ts",
+   "name": "emoji"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "unreact"
+ },
+ {
+  "method": "pins.add",
+  "params": {
+   "channel": "C…",
+   "timestamp": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "pin"
+ },
+ {
+  "method": "pins.remove",
+  "params": {
+   "channel": "C…",
+   "timestamp": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "unpin"
+ },
+ {
+  "method": "pins.list",
+  "params": {
+   "channel": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "pins"
+ },
+ {
+  "method": "bookmarks.add",
+  "params": {
+   "channel_id": "C…",
+   "title": "…",
+   "type": "link",
+   "link": "url",
+   "emoji": "optional"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "bookmark add"
+ },
+ {
+  "method": "bookmarks.list",
+  "params": {
+   "channel_id": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "bookmark list"
+ },
+ {
+  "method": "bookmarks.remove",
+  "params": {
+   "channel_id": "C…",
+   "bookmark_id": "Bk…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "bookmark remove"
+ },
+ {
+  "method": "chat.shareMessage",
+  "params": {
+   "channel": "source C…",
+   "timestamp": "ts",
+   "share_channel": "destination C…/D…",
+   "text": "comment"
+  },
+  "works_with_browser_token": true,
+  "notes": "Forward a message.",
+  "tested_by": "forward/share"
+ },
+ {
+  "method": "files.getUploadURLExternal",
+  "params": {
+   "filename": "…",
+   "length": "bytes"
+  },
+  "works_with_browser_token": true,
+  "notes": "Then POST the raw bytes to upload_url.",
+  "tested_by": "upload"
+ },
+ {
+  "method": "files.completeUploadExternal",
+  "params": {
+   "files": "[{\"id\":\"F…\",\"title\":\"…\"}]",
+   "channel_id": "C…",
+   "initial_comment": "…",
+   "thread_ts": "ts"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "upload"
+ },
+ {
+  "method": "files.info",
+  "params": {
+   "file": "F…"
+  },
+  "works_with_browser_token": true,
+  "notes": "url_private_download fetched with the d cookie + Bearer token (Client.get). files.slack.com occasionally drops the TLS handshake (SSL EOF); one retry.",
+  "tested_by": "download; files info"
+ },
+ {
+  "method": "files.list",
+  "params": {
+   "channel": "C…",
+   "user": "U…",
+   "types": "…",
+   "count": "≤100",
+   "page": "n"
+  },
+  "works_with_browser_token": true,
+  "notes": "New uploads show up after a short indexing delay.",
+  "tested_by": "files list"
+ },
+ {
+  "method": "files.delete",
+  "params": {
+   "file": "F…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "files delete"
+ },
+ {
+  "method": "conversations.list",
+  "params": {
+   "types": "public_channel,private_channel,im,mpim",
+   "exclude_archived": "bool",
+   "limit": 200,
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channels --all"
+ },
+ {
+  "method": "users.conversations",
+  "params": {
+   "types": "…",
+   "exclude_archived": "bool",
+   "limit": 200
+  },
+  "works_with_browser_token": true,
+  "notes": "Only channels you're in; no num_members.",
+  "tested_by": "channels"
+ },
+ {
+  "method": "conversations.info",
+  "params": {
+   "channel": "C…",
+   "include_num_members": "true"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel info"
+ },
+ {
+  "method": "conversations.create",
+  "params": {
+   "name": "…",
+   "is_private": "bool"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel create"
+ },
+ {
+  "method": "conversations.rename",
+  "params": {
+   "channel": "C…",
+   "name": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel rename"
+ },
+ {
+  "method": "conversations.setTopic",
+  "params": {
+   "channel": "C…",
+   "topic": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel topic"
+ },
+ {
+  "method": "conversations.setPurpose",
+  "params": {
+   "channel": "C…",
+   "purpose": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel purpose"
+ },
+ {
+  "method": "conversations.archive",
+  "params": {
+   "channel": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel archive"
+ },
+ {
+  "method": "conversations.unarchive",
+  "params": {
+   "channel": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "channel unarchive"
+ },
+ {
+  "method": "conversations.delete",
+  "params": {
+   "channel": "C…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Web-client internal; works for the workspace owner with xoxc. Also deleted a Slack Connect channel (the external member then no longer sees it).",
+  "tested_by": "channel delete"
+ },
+ {
+  "method": "conversations.members",
+  "params": {
+   "channel": "C…",
+   "limit": "…",
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Includes Slack Connect members.",
+  "tested_by": "channel members"
+ },
+ {
+  "method": "conversations.invite",
+  "params": {
+   "channel": "C…",
+   "users": "U1,U2"
+  },
+  "works_with_browser_token": true,
+  "notes": "Re-added a Slack Connect user (already connected) to the shared channel.",
+  "tested_by": "channel invite"
+ },
+ {
+  "method": "conversations.kick",
+  "params": {
+   "channel": "C…",
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Removed the Slack Connect user from a shared channel once; after re-adding them with conversations.invite, a second kick returned not_supported.",
+  "tested_by": "channel kick"
+ },
+ {
+  "method": "conversations.join",
+  "params": {
+   "channel": "C…"
+  },
+  "works_with_browser_token": null,
+  "notes": "Not tested live (joining a real public channel is visible to others); private channel returns method_not_supported_for_channel_type.",
+  "tested_by": "channel join"
+ },
+ {
+  "method": "conversations.leave",
+  "params": {
+   "channel": "C…"
+  },
+  "works_with_browser_token": null,
+  "notes": "Only the last_member error path tested.",
+  "tested_by": "channel leave"
+ },
+ {
+  "method": "conversations.open",
+  "params": {
+   "users": "U1[,U2]",
+   "return_im": "true"
+  },
+  "works_with_browser_token": true,
+  "notes": "",
+  "tested_by": "dm open; resolver @user"
+ },
+ {
+  "method": "users.list",
+  "params": {
+   "limit": "…",
+   "cursor": "…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Leaves out Slack Connect people.",
+  "tested_by": "users list"
+ },
+ {
+  "method": "users.info",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Works for Slack Connect users (no tz for them).",
+  "tested_by": "users info/whois"
+ },
+ {
+  "method": "users.getPresence",
+  "params": {
+   "user": "U…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Returns user_not_found for Slack Connect users.",
+  "tested_by": "users whois"
+ },
+ {
+  "method": "users.lookupByEmail",
+  "params": {
+   "email": "…"
+  },
+  "works_with_browser_token": false,
+  "notes": "Refuses xoxc (as reported); use edge users/search with search_email.",
+  "tested_by": "lookup email (not used)"
+ },
+ {
+  "method": "team.info",
+  "params": {
+   "team": "T…"
+  },
+  "works_with_browser_token": true,
+  "notes": "Works for external org ids; gives the org name for Slack Connect authors.",
+  "tested_by": "history (author org)"
+ },
+ {
+  "method": "client.getWebSocketURL",
+  "params": {},
+  "works_with_browser_token": true,
+  "notes": "primary_websocket_url wss://wss-primary.slack.com/, routing_context. Connect to <url>?token=…&sync_desync=1&slack_client=desktop&start_args=?agent=client&no_query_on_subscribe=1&flannel=3&lazy_channels=1&batch_presence_aware=1&gateway_server=<routing_context> with headers Origin https://app.slack.com and Cookie d=…. Receives message/reaction/edit/thread events; client sends {type:ping} every 25 s.",
+  "tested_by": "tail"
+ },
+ {
+  "method": "conversations.inviteShared",
+  "params": {
+   "channel": "C…",
+   "emails": "a@b",
+   "external_limited": "false"
+  },
+  "works_with_browser_token": true,
+  "notes": "Test setup only.",
+  "tested_by": "(setup)"
+ },
+ {
+  "method": "conversations.acceptSharedInvite",
+  "params": {
+   "invite_id": "I…",
+   "sig": "the enQt… code from the join.slack.com/share/<code> link (whole code, not decoded)",
+   "channel_name": "…",
+   "is_private": "true",
+   "free_trial_accepted": "false"
+  },
+  "works_with_browser_token": true,
+  "notes": "Captured from the web accept flow (run as the invitee). Accepted via the UI here, not replayed.",
+  "tested_by": "(setup)"
+ },
+ {
+  "method": "conversations.sharedInviteInfo",
+  "params": {
+   "sig": "enQt… code",
+   "id": "?"
+  },
+  "works_with_browser_token": null,
+  "notes": "invalid_link with every id variant tried; the web flow's exact params weren't captured.",
+  "tested_by": "(setup)"
+ },
+ {
+  "method": "drafts.update",
+  "params": {
+   "draft_id": "Dr…",
+   "client_last_updated_ts": "ms",
+   "date_scheduled": "epoch",
+   "destinations": "[…]",
+   "blocks": "[…]",
+   "file_ids": "[]"
+  },
+  "works_with_browser_token": true,
+  "notes": "Adding date_scheduled to an existing draft fails with scheduled_draft_cannot_be_attached; schedule by creating a new draft instead.",
+  "tested_by": "schedule (probe)"
+ }
+]

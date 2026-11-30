@@ -30,6 +30,8 @@ class Client:
 
     def call(self, method: str, files: dict | None = None, raw: bool = False, **params):
         """POST a method. params are sent as form fields; dict/list values are JSON-encoded."""
+        if files is not None and not isinstance(files, dict):
+            params["files"], files = files, None  # a Slack param named `files` (e.g. files.completeUploadExternal)
         fields = {"token": self.team["token"], "_x_reason": "slk", "_x_mode": "online", "_x_sonic": "true",
                   "_x_app_name": "client"}
         for k, v in params.items():
