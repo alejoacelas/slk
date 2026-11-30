@@ -8,6 +8,7 @@ import json, os, re, subprocess, sys, time, urllib.request
 from pathlib import Path
 from ..client import SlackError
 from ..media import daemon as hd
+from ..media.cdp import find_chrome
 
 REPO = str(Path(__file__).resolve().parents[2])
 
@@ -240,6 +241,7 @@ def _spawn(client) -> str:
             return name
         except SystemExit:
             (d / "sock").unlink(missing_ok=True)
+    find_chrome()   # fail here with the install hint, not inside the background session
     log = open(d / "daemon.log", "ab")
     subprocess.Popen([sys.executable, "-m", "slk.media.daemon", name, client.team_id], stdin=subprocess.DEVNULL,
                      stdout=log, stderr=log, start_new_session=True, env={**os.environ, "PYTHONPATH": REPO, "PYTHONUNBUFFERED": "1"})

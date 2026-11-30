@@ -2,3 +2,5 @@ __pycache__/
 captures/
 *.har
 .env
+build/
+*.egg-info/

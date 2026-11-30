@@ -13,7 +13,8 @@ def find_chrome() -> str:
     for p in CHROME_PATHS:
         if p and os.path.exists(p):
             return p
-    raise SystemExit("No Chrome found; set SLK_CHROME to a Chrome or Chromium binary.")
+    raise SystemExit("This command needs Google Chrome: install it from https://www.google.com/chrome/ "
+                     "(or set SLK_CHROME to a Chrome or Chromium binary).")
 
 
 class CDPError(RuntimeError):

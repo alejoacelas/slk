@@ -300,7 +300,7 @@ class Daemon:
             return {"ok": True, "result": fn(req.get("args") or {})}
         except Exception as e:
             traceback.print_exc()
-            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            return {"ok": False, "error": str(e) if type(e) is RuntimeError else f"{type(e).__name__}: {e}"}
 
     def serve(self):
         path = self.dir / "sock"

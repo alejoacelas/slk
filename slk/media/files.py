@@ -11,7 +11,7 @@ AUDIO_OUT = (".wav", ".mp3", ".m4a", ".ogg", ".opus", ".flac", ".weba")
 def ffmpeg(*args: str) -> None:
     exe = shutil.which("ffmpeg")
     if not exe:
-        raise RuntimeError("this needs ffmpeg on PATH")
+        raise RuntimeError("this needs ffmpeg: install it (macOS `brew install ffmpeg`, Debian/Ubuntu `apt install ffmpeg`)")
     r = subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-y", *args], capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError("ffmpeg failed: " + r.stderr.strip()[-400:])

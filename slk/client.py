@@ -14,8 +14,8 @@ class SlackError(RuntimeError):
 
 
 class Client:
-    def __init__(self, team: str | None = None):
-        s = auth.load()
+    def __init__(self, team: str | None = None, session: dict | None = None):
+        s = session or auth.load()
         self.session = s
         teams = s["teams"]
         team = team or os.environ.get("SLK_TEAM") or _default_team(teams)

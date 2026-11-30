@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "slk"
+version = "0.1.0"
+description = "Slack from the command line with your browser session: everything a member or admin can do in Slack."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+slk = "slk.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["slk*"]
+
+[tool.setuptools.package-data]
+slk = ["*.js", "media/*.js"]
