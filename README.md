@@ -310,6 +310,10 @@ $ slk huddle leave
 }
 ```
 
+**Tell everyone in the huddle before you record or capture it.** Recording people without
+their consent is illegal in many places, including most of Europe and several US states,
+and slk shows them no recording indicator.
+
 `huddle record` saves what the other people say; `--with-self` adds what you play.
 `slk huddle capture call.mp4` saves each camera and screen share as video.
 `slk huddle play` and `slk huddle video` send an audio or video file into the huddle.
@@ -421,6 +425,8 @@ describes how huddles work.
   `~/.config/slk/session.json` can use Slack as you until you sign out. Keep it off shared
   machines and out of repositories. slk's Chrome profile in
   `~/.config/slk/chrome-profile` stays signed in as well.
-- **Check your workspace's rules.** Slack's terms and your employer's policies may not
-  allow automated use of a member session. Find out before using slk on a workspace you
-  do not own.
+- **Use it only on workspaces where you are allowed to.** The organisation that owns a
+  workspace decides which apps may reach its data, and Slack's terms bind you to its
+  policies. slk skips that app approval and its admins cannot see it, and `archive sync`
+  copies their messages onto your machine. On a workspace you do not own, such as an
+  employer's or a client's, ask an admin first.
