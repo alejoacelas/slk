@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Resolve the repo through the symlink and run the package with isolated Python.
+src=$(python3 -c 'import os,sys; print(os.path.dirname(os.path.dirname(os.path.realpath(sys.argv[1]))))' "$0")
+PYTHONPATH="$src" exec python3 -m slk.cli "$@"
