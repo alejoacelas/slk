@@ -256,7 +256,18 @@ class Daemon:
                     dest = files.finish(f.name, dest)
                     written.append({"path": dest, "seconds": files.duration(dest), "bytes": os.path.getsize(dest)})
                 except Exception as e:
-                    written.append({"path": f.name, "error": str(e)})
+                    if rec["kind"] == "video" and "received no packets" in str(e):
+                        # The recorder got a stream but no video frames: nobody had a camera or screen share on.
+                        item = {"error": "no video arrived: nobody else had their camera or screen share on"}
+                        try:   # keep the sound if the capture had any
+                            audio = base + ".m4a"
+                            files.ffmpeg("-y", "-loglevel", "error", "-i", f.name, "-vn", "-c:a", "aac", audio)
+                            item.update(audio_only={"path": audio, "seconds": files.duration(audio)})
+                        except Exception:
+                            pass
+                        written.append(item)
+                    else:
+                        written.append({"path": f.name, "error": str(e)})
             out.append({"id": rid, "kind": rec["kind"], "files": written, **({"page": info} if info.get("error") else {})})
         return out
 
