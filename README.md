@@ -317,6 +317,8 @@ and slk shows them no recording indicator.
 `huddle record` saves what the other people say; `--with-self` adds what you play.
 `slk huddle capture call.mp4` saves each camera and screen share as video.
 `slk huddle play` and `slk huddle video` send an audio or video file into the huddle.
+`slk huddle listen DIR` writes a WAV file per sentence the others say, which is what a
+program needs to answer them.
 `slk huddle notes on` turns on Slack's AI notes, and `slk huddle notes` fetches them
 afterwards. Starting a huddle in a DM rings the other person.
 

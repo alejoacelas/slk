@@ -22,7 +22,11 @@ driven over the DevTools pipe (`cdp.py`, `daemon.py`). `inject.js` runs before S
 - hooks `window.open`, because the huddle runs in a pop-up window;
 - sets `localStorage.devicePrefs` to turn off Slack's noise suppression (Amazon Voice Focus) in this
   throwaway profile. With it on, a session that joined a huddle already in progress sent no audio at all
-  from the synthetic microphone, and tones and music are filtered out.
+  from the synthetic microphone, and tones and music are filtered out;
+- wraps `RTCRtpSender.setParameters` so video goes out with one temporal layer (`L1T1`). Slack asks for VP9
+  with three (`L1T3`), and the huddle server then passed the other side only the base layer in some huddles:
+  5 frames a second received of 20 sent (1 Dec 2026, read from `getStats` on both ends). With one layer the
+  receiver got all 20. The cost: a receiver on a weak link can no longer be sent fewer frames.
 
 Buttons are found by `data-qa` name and their state by inner `data-qa` names or `aria-pressed`. Labels follow
 the account's language, so nothing reads them.
@@ -104,9 +108,32 @@ channel huddle:
 - Slack's room record did not list the person under `participants_camera_on` while their camera was on, so
   `huddle info`'s `camera_on` cannot be trusted; `screenshare_on` was right.
 
+## Listening and talking back (1 Dec 2026)
+
+`huddle listen DIR` cuts the other participants' audio into utterances and writes each as a 16 kHz mono WAV.
+`S.listen` in `inject.js` reads the remote audio through a `ScriptProcessorNode` in 43 ms blocks and applies
+voice-activity detection on loudness alone: an utterance starts after 80 ms above the threshold (−45 dBFS by
+default) and ends after 0.7 s below it; 0.3 s before the start is kept; less than 0.25 s of speech is dropped;
+30 s is the longest. Each utterance reaches the daemon through the `__slkUtterance` binding with the wall-clock
+times of its first and last loud block. `--follow` prints one JSON line per utterance (a long poll on the
+daemon's `listen_next`), and `--events` adds `speech_start` and `speech_end` lines, so a caller knows someone is
+talking before the utterance is complete. Tested between the two accounts: three spoken sentences came out as
+three files and transcribed word for word.
+
+`huddle video FILE` sends the file's sound as well as its picture (one media element feeds both the camera
+canvas and the microphone). At the receiver the sound arrives after the picture: 280 ms measured with a clip of
+white flashes and beeps, about 200 ms measured by lining a talking mouth up against the voice. A clip made for
+lip sync should hold its picture back by that much.
+
+`huddle video --replace` stops whatever else is playing to the same target at the moment the new file starts,
+so clips can follow each other on the camera (an idle loop, then speech, then the loop again) with no gap and
+without two files drawing over each other.
+
 ## Limits
 
 - No media without the browser. A Python Chime client (protobuf signalling plus aiortc) was not attempted.
+- `huddle listen` hears whatever reaches the remote audio track, including this session's own voice when it comes
+  back through someone's loudspeakers and microphone. It cannot tell speakers apart.
 - Audio is one mixed track, so a recording cannot separate speakers. Video files are one per sender, not
   labelled with who sent them.
 - AI notes were `unavailable` in the huddle with an external (Slack Connect) participant.

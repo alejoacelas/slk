@@ -7,7 +7,7 @@ Debugging: the `eval`, `cdp` and `events` commands are not in the CLI (use daemo
 SLK_HUDDLE_CAPTURE=file appends the page's API calls and websocket frames to that file (tokens redacted, still
 workspace content: keep it out of the repository); SLK_HUDDLE_HEADFUL=1 shows the Chrome window.
 """
-import base64, json, os, re, shutil, signal, socket, sys, tempfile, threading, time, traceback
+import base64, json, os, re, shutil, signal, socket, sys, tempfile, threading, time, traceback, wave
 from pathlib import Path
 from .. import webclient
 from . import files
@@ -31,6 +31,7 @@ class Daemon:
         self.streams: dict[str, object] = {}   # recording stream id ("r1" audio, "r1.0" video part) -> open raw file
         self.recs: dict[str, dict] = {}        # recording id -> {kind, out, started}
         self.events: list[dict] = []
+        self.listening: dict | None = None     # `huddle listen`: {dir, items, cond}
         self.channel, self.joined_at = None, None
         self.tmp = tempfile.mkdtemp(prefix="slk-huddle-")
         self.capture = open(os.environ["SLK_HUDDLE_CAPTURE"], "a") if os.environ.get("SLK_HUDDLE_CAPTURE") else None
@@ -46,6 +47,7 @@ class Daemon:
         self.page = p = self.chrome.new_page()
         p.send("Runtime.addBinding", {"name": "__slkChunk"})
         p.send("Runtime.addBinding", {"name": "__slkEvent"})
+        p.send("Runtime.addBinding", {"name": "__slkUtterance"})
         p.on("Runtime.bindingCalled", self._binding)
         p.init_script(INJECT)
         if self.capture:
@@ -60,11 +62,20 @@ class Daemon:
             if f is None:
                 f = self.streams[sid] = open(os.path.join(self.tmp, f"rec-{sid}.webm"), "wb")
             f.write(base64.b64decode(b64))
+        elif params["name"] == "__slkUtterance":
+            self._utterance(params["payload"])
         else:
             ev = json.loads(params["payload"])
             ev["t"] = round(time.time(), 2)
             self.events.append(ev)
             del self.events[:-200]
+            lst = self.listening
+            if ev.get("name") == "speech" and lst and lst["events"]:
+                d = ev.get("data") or {}
+                item = {"event": "speech_start", "at": ev["t"]} if d.get("on") else {"event": "speech_end", "at": ev["t"], "kept": bool(d.get("kept"))}
+                with lst["cond"]:
+                    lst["items"].append(item)
+                    lst["cond"].notify_all()
 
     def _capture_on(self, p):
         redact = lambda s: re.sub(r"xox[a-z]-[\w-]+", "xox-REDACTED", s) if isinstance(s, str) else s
@@ -112,7 +123,7 @@ class Daemon:
 
     def cmd_status(self, a):
         return {"session": self.name, "team": self.team_id, "channel": self.channel, "joined_at": self.joined_at,
-                **(self.ui() or {}), "recordings": {k: {"kind": v["kind"], "out": v["out"], "seconds": round(time.time() - v["started"])} for k, v in self.recs.items()}}
+                **(self.ui() or {}), **({"listen_dir": self.listening["dir"]} if self.listening else {}), "recordings": {k: {"kind": v["kind"], "out": v["out"], "seconds": round(time.time() - v["started"])} for k, v in self.recs.items()}}
 
     def cmd_join(self, a):
         """Open the conversation in the web client, press its huddle button, then the join button of the preview."""
@@ -163,6 +174,8 @@ class Daemon:
 
     def cmd_leave(self, a):
         done = self.cmd_record_stop({}) if self.recs else []
+        if self.listening:
+            self.cmd_listen_stop({})
         left = self._leave()
         self.stop.set()
         return {"left": left, "channel": self.channel, "recordings": done}
@@ -218,7 +231,7 @@ class Daemon:
         shutil.rmtree(tmp, ignore_errors=True)
         if kind == "image":
             return {"shown": self.page.call("window.__slk.image", fid, mime, target), "target": target}
-        return {**self.page.call("window.__slk.play", fid, mime, target, bool(a.get("loop"))), "target": target}
+        return {**self.page.call("window.__slk.play", fid, mime, target, bool(a.get("loop")), bool(a.get("replace"))), "target": target}
 
     def cmd_stop_playing(self, a):
         return {"stopped": self.js("window.__slk.stopPlaying()")}
@@ -283,6 +296,56 @@ class Daemon:
                 os.unlink(sound_file.name)
             out.append({"id": rid, "kind": rec["kind"], "files": written, **({"page": info} if info.get("error") else {})})
         return out
+
+    # ---------- listening: a WAV file per utterance ----------
+    def cmd_listen_start(self, a):
+        """Cut the other participants' audio into utterances (see S.listen in inject.js); each becomes a WAV in a["dir"]."""
+        if not (self.ui() or {}).get("in_huddle"):
+            raise RuntimeError("not in a huddle")
+        os.makedirs(a["dir"], exist_ok=True)
+        opts = {k: a[k] for k in ("threshold", "silence", "min", "max") if a.get(k) is not None}
+        self.listening = {"dir": a["dir"], "items": [], "cond": threading.Condition(), "events": bool(a.get("events"))}
+        return {"dir": a["dir"], **self.page.call("window.__slk.listen", opts)}
+
+    def _utterance(self, payload: str):
+        lst = self.listening
+        if not lst:
+            return
+        head, _, b64 = payload.partition("\n")
+        meta = json.loads(head)
+        path = os.path.join(lst["dir"], f"utterance-{meta['n']:04d}.wav")
+        with wave.open(path, "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(int(meta.pop("rate")))
+            w.writeframes(base64.b64decode(b64))
+        # start and end: wall-clock seconds of the first and last loud moment, as heard by this session
+        item = {**meta, "file": path, "start": meta["start"] / 1000, "end": meta["end"] / 1000}
+        with lst["cond"]:
+            lst["items"].append(item)
+            lst["cond"].notify_all()
+
+    def cmd_listen_next(self, a):
+        """Items after the first a["after"]; waits up to a["wait"] seconds for one. active is false once listening stopped.
+        An item is an utterance (it has "file") or, when listening started with events, a speech_start or speech_end."""
+        lst, after = self.listening, int(a.get("after") or 0)
+        if not lst:
+            return {"active": False, "utterances": []}
+        with lst["cond"]:
+            lst["cond"].wait_for(lambda: len(lst["items"]) > after or self.listening is not lst or self.stop.is_set(), timeout=float(a.get("wait") or 0))
+            return {"active": self.listening is lst and not self.stop.is_set(), "utterances": lst["items"][after:]}
+
+    def cmd_listen_stop(self, a):
+        lst = self.listening
+        if not lst:
+            return {"listening": False}
+        try:
+            info = self.page.call("window.__slk.stopListening", timeout=20) or {}
+        except CDPError as e:
+            info = {"error": str(e)}
+        time.sleep(0.2)   # an utterance cut off by stopping arrives as a binding call
+        self.listening = None
+        with lst["cond"]:
+            lst["cond"].notify_all()
+        return {"listening": False, "dir": lst["dir"], "written": sum("file" in i for i in lst["items"]), **info}
 
     def cmd_eval(self, a):
         return self.js(a["expr"], a.get("timeout", 60))

@@ -124,6 +124,7 @@
     peer: S.pcs.map((p) => p.connectionState).filter((s) => s !== "closed"),
     playing: Object.keys(S.playing).map((i) => ({ id: i, target: S.playing[i].target, at: S.playing[i].el.currentTime })),
     recording: Object.keys(S.recs).map((i) => ({ id: i, kind: S.recs[i].kind, tracks: S.recs[i].tracks() })),
+    listening: S.listener ? { ...S.listener.cfg, tracks: S.listener.tracks() } : null,
     remote: S.tracks().filter((t) => t.state === "live").map((t) => t.kind + (t.muted ? ":muted" : "")),
   });
 
@@ -137,7 +138,9 @@
   const blobUrl = (id, mime) => { const b = new Blob(S.blobs[id], { type: mime }); delete S.blobs[id]; return URL.createObjectURL(b); };
 
   // Play an audio or video file into the huddle. target: "mic" (audio only), "camera" or "share".
-  S.play = (id, mime, target, loop) => new Promise((resolve, reject) => {
+  // replace: when this file starts, stop whatever else is playing to the same target, so one clip follows another
+  // on the camera without a gap or two files drawing over each other.
+  S.play = (id, mime, target, loop, replace) => new Promise((resolve, reject) => {
     const isVideo = target !== "mic";
     const el = document.createElement(isVideo ? "video" : "audio");
     el.src = blobUrl(id, mime); el.loop = !!loop; el.playsInline = true; el.preload = "auto";
@@ -152,7 +155,10 @@
       const draw = () => { if (!S.playing[id]) return; if (el.videoWidth) fit(x, c, el, el.videoWidth, el.videoHeight); el.requestVideoFrameCallback(draw); };
       el.requestVideoFrameCallback(draw);
     }
-    el.onloadedmetadata = () => el.play().then(() => resolve({ id, duration: isFinite(el.duration) ? el.duration : null, width: el.videoWidth || 0, height: el.videoHeight || 0 }), reject);
+    el.onloadedmetadata = () => el.play().then(() => {
+      if (replace) Object.keys(S.playing).forEach((i) => { if (i !== id && S.playing[i].target === target) S.playing[i].stop(); });
+      resolve({ id, duration: isFinite(el.duration) ? el.duration : null, width: el.videoWidth || 0, height: el.videoHeight || 0, started: Date.now() });
+    }, reject);
   });
   S.image = async (id, mime, target) => {
     const img = new Image(); img.src = blobUrl(id, mime); await img.decode();
@@ -174,11 +180,26 @@
           S.remote.push(r);
           emit("track", { kind: e.track.kind, id: e.track.id, stream: r.stream && r.stream.id });
           Object.values(S.recs).forEach((rec) => rec.onTrack && rec.onTrack(r));
+          if (S.listener) S.listener.onTrack(r);
         });
         pc.addEventListener("connectionstatechange", () => emit("pc", { state: pc.connectionState }));
         return pc;
       },
     });
+  }
+  // Slack sends video as VP9 with three temporal layers (L1T3), and the huddle server may pass a receiver only the
+  // base layer: a quarter of the frames (5 a second instead of 20, measured), which ruins a played video. With one
+  // layer (L1T1) every receiver gets every frame.
+  if (window.RTCRtpSender) {
+    const realSet = RTCRtpSender.prototype.setParameters;
+    RTCRtpSender.prototype.setParameters = function (p, ...rest) {
+      try {
+        if (this.track && this.track.kind === "video" && p && p.encodings) {
+          p.encodings.forEach((e) => { if (/T[23]/.test(e.scalabilityMode || "")) e.scalabilityMode = e.scalabilityMode.replace(/T[23]/, "T1"); });
+        }
+      } catch (e) {}
+      return realSet.call(this, p, ...rest);
+    };
   }
   const live = (kind) => S.remote.filter((r) => r.track.kind === kind && r.track.readyState === "live");
   S.tracks = () => S.remote.map((r) => ({ kind: r.track.kind, id: r.track.id, state: r.track.readyState, muted: r.track.muted, stream: r.stream && r.stream.id, settings: r.track.kind === "video" ? r.track.getSettings() : undefined }));
@@ -238,4 +259,65 @@
     return { tracks: parts.length, started: parts.filter((p) => p.rec).length };
   };
   S.stopRecording = async (id) => (S.recs[id] ? S.recs[id].stop() : null);
+
+  // ---------- listening: cut everyone else's audio into utterances ----------
+  // Simple voice-activity detection on loudness: an utterance starts when the sound stays above `threshold` dBFS
+  // for `onset` seconds and ends after `silence` seconds below it. Each one goes to the CLI as 16 kHz mono PCM
+  // with the wall-clock times of its first and last loud block. Sound shorter than `min` seconds is dropped;
+  // one longer than `max` seconds is cut there.
+  S.listen = (o) => {
+    if (S.listener) S.stopListening();
+    audio();
+    const cfg = { threshold: -45, silence: 0.7, min: 0.25, max: 30, onset: 0.08, preroll: 0.3, ...o };
+    const level = Math.pow(10, cfg.threshold / 20), rate = ctx.sampleRate, RATIO = 3, BLOCK = 2048, blockS = BLOCK / rate;
+    const mix = ctx.createGain(), proc = ctx.createScriptProcessor(BLOCK, 1, 1), mute = ctx.createGain(), seen = new Set(), nodes = [];
+    mute.gain.value = 0; mix.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    const add = (r) => {
+      if (r.track.kind !== "audio" || seen.has(r.track.id) || r.track.readyState !== "live") return;
+      seen.add(r.track.id);
+      const n = ctx.createMediaStreamSource(new MediaStream([r.track])); n.connect(mix); nodes.push(n);
+    };
+    S.remote.forEach(add);
+    let pre = [], cur = null, loud = 0, count = 0;
+    const finish = () => {
+      const u = cur; cur = null; loud = 0;
+      emit("speech", { on: false, kept: u.voiced >= cfg.min });
+      if (u.voiced < cfg.min) return;
+      // keep a short tail of the closing silence, then go from 48 kHz floats to 16 kHz 16-bit by averaging threes
+      const keep = Math.max(1, u.blocks.length - Math.max(0, Math.floor((u.quiet - 0.15) / blockS)));
+      const out = new Int16Array(Math.floor((keep * BLOCK) / RATIO));
+      let k = 0;
+      for (let b = 0; b < keep; b++) {
+        const f = u.blocks[b];
+        for (let i = 0; i + RATIO <= f.length; i += RATIO) out[k++] = Math.max(-32768, Math.min(32767, Math.round(((f[i] + f[i + 1] + f[i + 2]) / 3) * 32767)));
+      }
+      const bytes = new Uint8Array(out.buffer, 0, k * 2); let str = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) str += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      const meta = { n: ++count, rate: rate / RATIO, start: u.start, end: u.end, seconds: +((k * RATIO) / rate).toFixed(2), voiced: +u.voiced.toFixed(2), peak_db: +(20 * Math.log10(u.peak || 1e-9)).toFixed(1), cut: !!u.cut };
+      try { window.__slkUtterance(JSON.stringify(meta) + "\n" + btoa(str)); } catch (e) {}
+    };
+    proc.onaudioprocess = (e) => {
+      const f = new Float32Array(e.inputBuffer.getChannelData(0));
+      let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
+      const rms = Math.sqrt(sum / f.length), isLoud = rms >= level, now = Date.now();
+      if (!cur) {
+        pre.push(f); if (pre.length * blockS > cfg.preroll) pre.shift();
+        loud = isLoud ? loud + blockS : 0;
+        if (loud >= cfg.onset) {
+          cur = { blocks: pre, start: now - Math.round(loud * 1000), end: now, voiced: loud, quiet: 0, peak: rms };
+          pre = [];
+          emit("speech", { on: true });
+        }
+        return;
+      }
+      cur.blocks.push(f);
+      if (isLoud) { cur.voiced += blockS; cur.quiet = 0; cur.end = now; cur.peak = Math.max(cur.peak, rms); } else cur.quiet += blockS;
+      const tooLong = cur.blocks.length * blockS >= cfg.max;
+      if (cur.quiet >= cfg.silence || tooLong) { cur.cut = tooLong && cur.quiet < cfg.silence; finish(); }
+    };
+    S.listener = { cfg, onTrack: add, tracks: () => seen.size,
+      stop: () => { if (cur) finish(); proc.onaudioprocess = null; nodes.forEach((n) => n.disconnect()); mix.disconnect(); proc.disconnect(); mute.disconnect(); S.listener = null; return { utterances: count }; } };
+    return { ...cfg, tracks: seen.size };
+  };
+  S.stopListening = () => (S.listener ? S.listener.stop() : null);
 })();

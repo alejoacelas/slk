@@ -1,4 +1,4 @@
-"""huddles: list, start, join, leave, invite; play audio, speak, send video; record audio and video; thread and notes.
+"""huddles: list, start, join, leave, invite; play audio, speak, send video; record audio and video; listen; thread and notes.
 
 Control (list, info, history, invite, thread, notes) is plain API calls. Media needs a real WebRTC client, so
 `huddle join` starts a background headless Chrome that runs the Slack web client (see slk/media/NOTES.md); the
@@ -315,7 +315,8 @@ def _say(client, args):
 
 
 def _video(client, args):
-    r = _req(client, "play", path=os.path.abspath(args.file), target="share" if args.share else "camera", loop=args.loop)
+    r = _req(client, "play", path=os.path.abspath(args.file), target="share" if args.share else "camera", loop=args.loop,
+             replace=args.replace)
     return _wait_played(client, r, args)
 
 
@@ -345,6 +346,30 @@ def _record(kind):
     return run
 
 
+def _listen(client, args):
+    """Write a WAV per utterance into a folder. With --follow, print one JSON line per utterance as it ends."""
+    if args.dir == "off":
+        return _req(client, "listen_stop")
+    r = _req(client, "listen_start", dir=os.path.abspath(args.dir), threshold=args.threshold, silence=args.silence,
+             min=args.min_speech, max=args.max_seconds, events=args.events)
+    if not args.follow:
+        return {**r, "note": "listening until `slk huddle listen off` or `slk huddle leave`"}
+    seen = 0
+    try:
+        while True:
+            got = _req(client, "listen_next", after=seen, wait=20)
+            for u in got["utterances"]:
+                print(json.dumps(u), flush=True)
+            seen += len(got["utterances"])
+            if not got["active"]:
+                break
+    except KeyboardInterrupt:
+        _req(client, "listen_stop")
+    except SystemExit:      # the session ended (the huddle is over)
+        pass
+    return None
+
+
 def _stop_recording(client, args):
     return _req(client, "record_stop", id=args.id)
 
@@ -354,7 +379,7 @@ def _screenshot(client, args):
 
 
 def register(sub):
-    h = sub.add_parser("huddle", help="huddles: list, join, leave, invite, play/say, video, record, thread, notes",
+    h = sub.add_parser("huddle", help="huddles: list, join, leave, invite, play/say, video, record, listen, thread, notes",
                        description=__doc__)
     hs = h.add_subparsers(dest="huddle_cmd", metavar="ACTION", required=True)
 
@@ -400,7 +425,9 @@ def register(sub):
     add("say", _say, "speak text into the huddle with the system voice", (["text"], {"nargs": "+"}),
         (["--voice"], {"help": "voice name (`say -v '?'` lists them)"}), no_wait)
     add("video", _video, "send a video file (with its sound) or a still image as your camera", (["file"], {}),
-        (["--share"], {"action": "store_true", "help": "send it as a screen share instead of the camera"}), loop, no_wait)
+        (["--share"], {"action": "store_true", "help": "send it as a screen share instead of the camera"}), loop, no_wait,
+        (["--replace"], {"action": "store_true", "help": "when it starts, stop the file already playing as the camera (or share): "
+                                                           "one clip follows another without a gap"}))
     add("stop", _stop, "stop whatever is playing")
     add("record", _record("audio"), "record the other participants' audio (wav, mp3, m4a, ogg, webm by extension)",
         (["out"], {"help": "output file"}), seconds,
@@ -408,6 +435,17 @@ def register(sub):
     add("capture", _record("video"), "record each remote camera and screen share to a video file (webm, mp4, mkv)",
         (["out"], {"help": "output file; several video streams get -1, -2 … before the extension"}), seconds,
         (["--audio"], {"action": "store_true", "help": "include the huddle's audio in each file"}))
+    add("listen", _listen, "write a WAV (16 kHz mono) per utterance of the other participants into DIR, cut at pauses; "
+        "`listen off` stops",
+        (["dir"], {"metavar": "DIR|off", "help": "folder for utterance-0001.wav, …; `off` stops listening"}),
+        (["--follow", "-f"], {"action": "store_true", "help": "stay and print one JSON line per utterance (file, start, end, seconds) "
+                                                              "until the huddle ends or Ctrl-C"}),
+        (["--events"], {"action": "store_true", "help": "with --follow, also print a line when someone starts speaking and when "
+                                                         "they stop: {\"event\": \"speech_start\"|\"speech_end\", \"at\": …}"}),
+        (["--silence"], {"type": float, "help": "seconds of quiet that end an utterance (default 0.7)"}),
+        (["--min-speech"], {"type": float, "help": "drop sounds with less speech than this many seconds (default 0.25)"}),
+        (["--max-seconds"], {"type": float, "help": "cut an utterance at this length (default 30)"}),
+        (["--threshold"], {"type": float, "help": "loudness in dBFS that counts as speech (default -45)"}))
     add("stop-recording", _stop_recording, "stop recordings and write their files", (["id"], {"nargs": "?", "help": "recording id (default: all)"}))
     add("screenshot", _screenshot, "save a picture of the huddle window", (["out"], {}),
         (["--main"], {"action": "store_true", "help": "the Slack client window instead"}))
