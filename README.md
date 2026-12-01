@@ -415,6 +415,21 @@ Huddles and canvas editing go further. They need Slack's own code running, so sl
 a hidden Chrome with the Slack web client and drives it. [`slk/media/NOTES.md`](slk/media/NOTES.md)
 describes how huddles work.
 
+## When something fails
+
+Errors go to stderr as one line of JSON with Slack's error code and a `hint` that says
+what to do next. The exit code is 3 when the saved session no longer works, 1 for
+anything else.
+
+| Error | What to do |
+|---|---|
+| `invalid_auth`, `token_revoked` (exit 3) | `slk auth refresh`, then retry. If that fails, `slk auth login`. |
+| `http_403` (exit 3) | A device-bound session expired. `slk auth refresh`; if it recurs, `slk auth login`. |
+| `account_inactive`, `user_removed_from_team` | You lost access to that workspace: `slk auth forget WORKSPACE`. |
+| `not_allowed_token_type` | That public method needs an official app token. Use the slk command for it, or the web client's method from `catalog/methods.json`. |
+| `channel_not_found`, `not_in_channel` | Check the name, or join first. |
+| `refused_by_SLK_READONLY` | `SLK_READONLY=1` is set. |
+
 ## Caveats
 
 - **Unofficial.** These are Slack's internal methods, with no promise of stability.
