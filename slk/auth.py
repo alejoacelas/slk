@@ -51,8 +51,7 @@ def refresh_agent_chrome(team_hint: str = "") -> dict:
         ua = json.loads(_chrome("eval", "navigator.userAgent"))
     finally:
         _chrome("tab", "close")
-    session = {"d": jar["d"], "cookies": jar, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
-    return _summary(merge_save(session))
+    return _finish(jar, teams, ua)
 
 
 # ---------- slk's own Chrome profile ----------
@@ -198,15 +197,37 @@ def _matches(team: dict, want: str) -> bool:
         or host.split(".")[0] == team.get("domain")
 
 
-def _finish(jar: dict, teams: dict, ua: str) -> dict:
-    session = {"d": jar["d"], "cookies": jar, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
-    bad = [t for t in teams if not _works(session, t)]
-    if len(bad) == len(teams):
-        raise SystemExit("Signed in, but Slack rejected every token (auth.test failed); try `slk auth login` again.")
-    for t in bad:
-        print(f"warning: {teams[t]['name']} rejected its token (auth.test failed); left out", file=sys.stderr)
-        del teams[t]
-    return _summary(merge_save(session))
+def _finish(jar: dict, teams: dict, ua: str, workspace: str = "") -> dict:
+    from .client import Client, SlackError
+    if not jar.get("d") or not teams:
+        raise SystemExit("No signed-in Slack workspace found in this browser. Sign in there and try again.")
+    fresh = {"d": jar["d"], "cookies": jar, "user_agent": ua, "teams": teams, "refreshed": int(time.time())}
+    old = load(missing_ok=True)
+    verified, failed = {}, {}
+    # A refresh can retain entries from another browser. Check those with their saved cookies.
+    sources = [(fresh, teams)]
+    if old:
+        sources.append((old, {k: v for k, v in old["teams"].items() if k not in teams}))
+    for session, entries in sources:
+        for tid, team in entries.items():
+            label = team.get("domain") or tid
+            try:
+                Client(tid, session=session).call("auth.test")
+            except SlackError as e:
+                failed[label] = e.payload.get("error") or "unknown_error"
+            except (OSError, ValueError):
+                failed[label] = "could_not_verify"
+            else:
+                verified[tid] = team
+    accepted = {tid: team for tid, team in teams.items() if tid in verified}
+    if accepted:
+        merge_save({**fresh, "teams": accepted})
+    if workspace and not any(_matches(team, workspace) for team in teams.values()):
+        failed[workspace] = "not_in_browser_session"
+    if failed:
+        raise SlackError("auth.test", {"error": next(iter(failed.values())), "failed_workspaces": failed,
+                                       "verified_workspaces": _summary({"teams": verified})})
+    return _summary({"teams": verified})
 
 
 def _d_cookie_on_disk() -> bool:
@@ -250,7 +271,7 @@ def login(workspace: str = "", keep_open: bool = False, timeout: float = 600, se
         url += "/signin" if urllib.parse.urlparse(url).path in ("", "/") else ""
     had_cookie = _d_cookie_on_disk()
     if had_cookie and not workspace and not keep_open:
-        print("slk's Chrome profile is already signed in; reading the session. To add another workspace:\n"
+        print("slk's Chrome profile has a saved session. Checking it with Slack. To add another workspace:\n"
               "  slk auth login --workspace NAME.slack.com", file=sys.stderr)
         return refresh_profile()
     proc = subprocess.Popen([find_chrome(), f"--user-data-dir={PROFILE}", "--use-mock-keychain", NO_DBSC, "--no-first-run",
@@ -292,7 +313,7 @@ def login(workspace: str = "", keep_open: bool = False, timeout: float = 600, se
         if not _profile_in_use():
             break
         time.sleep(0.5)
-    return refresh_profile()
+    return refresh_profile(workspace=workspace)
 
 
 def _login_cdp(workspace: str = "", keep_open: bool = False, timeout: float = 600, seed_from_session: bool = False) -> dict:
@@ -312,7 +333,7 @@ def _login_cdp(workspace: str = "", keep_open: bool = False, timeout: float = 60
               "If Slack offers to open the desktop app, choose to use Slack in your browser; slk continues once\n"
               "Slack has loaded there.", file=sys.stderr)
         d, teams, w = _wait_signed_in(chrome, want=workspace, timeout=timeout, open_client=True)
-        result = _finish(d, teams, w.user_agent())
+        result = _finish(d, teams, w.user_agent(), workspace)
         if keep_open:
             print(json.dumps(result, indent=1, ensure_ascii=False), flush=True)
             print("Saved. The window stays open; slk exits when you close it.", file=sys.stderr)
@@ -323,7 +344,7 @@ def _login_cdp(workspace: str = "", keep_open: bool = False, timeout: float = 60
         chrome.close()
 
 
-def refresh_profile(timeout: float = 90) -> dict:
+def refresh_profile(timeout: float = 90, workspace: str = "") -> dict:
     """Reread the tokens from slk's Chrome profile without a window (the d cookie lasts; tokens rotate)."""
     if not (PROFILE / "Default").exists():
         raise SystemExit("slk's Chrome profile has never been signed in; run `slk auth login` first.")
@@ -346,7 +367,7 @@ def refresh_profile(timeout: float = 90) -> dict:
                 raise SystemExit("slk's Chrome profile is signed out of Slack; run `slk auth login`.")
 
         d, teams, _ = _wait_signed_in(chrome, timeout=timeout, settle=3, on_tick=signed_out)
-        return _finish(d, teams, ua)
+        return _finish(d, teams, ua, workspace)
     finally:
         chrome.close()
 
@@ -403,15 +424,6 @@ def logout() -> str:
 
 
 # ---------- storage ----------
-def _works(session: dict, team_id: str) -> bool:
-    from .client import Client, SlackError
-    try:
-        Client(team_id, session=session).call("auth.test")
-        return True
-    except SlackError:
-        return False
-
-
 def _summary(session: dict) -> dict:
     return {k: {"name": v.get("name"), "domain": v.get("domain")} for k, v in session["teams"].items()}
 
