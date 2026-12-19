@@ -73,6 +73,22 @@ Later on:
 - `slk auth login --workspace https://myteam.slack.com` adds another workspace.
 - `slk auth logout` deletes the saved session.
 
+### Use an API user token when a browser session expires
+
+To opt a workspace in, add its team ID (from `slk auth workspaces`) and a 1Password
+secret reference to `~/.config/slk/api-fallback.json`:
+
+```json
+{"T0123456789": "op://My Vault/Slack API/user_token"}
+```
+
+When Slack rejects the browser session, slk prints a notice on stderr and runs
+`op-agent read` on that reference. It checks the token's workspace and, when known,
+the signed-in user before retrying. This works for message and file search,
+conversation history, replies, info, listing and members, and user, group and team
+lookups, subject to the token's scopes. Auth checks, writes and internal methods
+still require the browser session. Remove a workspace's entry to disable the fallback.
+
 ### Without the sign-in window: `slk auth paste`
 
 Use this on a machine with no Chrome, or over SSH. You copy two values out of a browser
